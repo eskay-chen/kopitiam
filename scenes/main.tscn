@@ -1,9 +1,14 @@
 [gd_scene format=3 uid="uid://crrtsy24co4mf"]
 
-[ext_resource type="Script" path="res://scripts/cafe/CafeGrid.cs" id="1_grid"]
+[ext_resource type="Script" uid="uid://d1liyhu03vdxh" path="res://scripts/cafe/CafeGrid.cs" id="1_grid"]
+[ext_resource type="Script" path="res://scripts/owner/CafeOwner.cs" id="2_owner"]
 
 [node name="Main" type="Node2D" unique_id=879599363]
 
-[node name="CafeGrid" type="Node2D" parent="."]
+[node name="CafeGrid" type="Node2D" parent="." unique_id=1188579229]
 position = Vector2(192, 68)
 script = ExtResource("1_grid")
+ShowDebugPaths = true
+
+[node name="Owner" type="Node2D" parent="CafeGrid"]
+script = ExtResource("2_owner")

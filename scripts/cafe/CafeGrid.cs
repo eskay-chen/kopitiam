@@ -3,6 +3,8 @@ using Godot;
 
 namespace Kopitiam;
 
+public enum TileKind { Wall, Floor, Counter, Station, Seat, Door, OrderSpot }
+
 /// <summary>
 /// The café floor plan: draws the room and owns the AStarGrid2D used for paths.
 /// Cells are Vector2I grid coordinates; positions are local to this node.
@@ -104,6 +106,24 @@ public partial class CafeGrid : Node2D
 
 	/// <summary>Cell centres (local to this node) from start to goal. Empty if there is no path.</summary>
 	public Vector2[] FindPathPoints(Vector2I from, Vector2I to) => _astar.GetPointPath(from, to);
+
+	/// <summary>What is on a cell. Anything outside the grid counts as wall.</summary>
+	public TileKind KindAt(Vector2I cell)
+	{
+		if (!IsInside(cell))
+			return TileKind.Wall;
+
+		return TileAt(cell) switch
+		{
+			'#' => TileKind.Wall,
+			'K' => TileKind.Counter,
+			'S' => TileKind.Station,
+			'h' => TileKind.Seat,
+			'D' => TileKind.Door,
+			'o' => TileKind.OrderSpot,
+			_ => TileKind.Floor,
+		};
+	}
 
 	private char TileAt(Vector2I cell) => Layout[cell.Y][cell.X];
 
