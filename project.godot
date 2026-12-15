@@ -27,6 +27,7 @@ project/assembly_name="Kopitiam"
 [gui]
 
 common/auto_focus_strategy=1
+theme/custom_font="uid://yfavj82i8gg1"
 
 [input_devices]
 
