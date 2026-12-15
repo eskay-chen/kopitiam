@@ -23,6 +23,19 @@ public partial class CafeOwner : Node2D
 	public Vector2I TargetCell => Cell + Facing;
 	public bool IsMoving { get; private set; }
 
+	/// <summary>What the owner is carrying, or null for empty hands.</summary>
+	public ItemData HeldItem
+	{
+		get => _heldItem;
+		set
+		{
+			_heldItem = value;
+			QueueRedraw();
+		}
+	}
+
+	private ItemData _heldItem;
+
 	private CafeGrid _grid;
 	private Texture2D _icon;
 	private Vector2 _from;
@@ -70,17 +83,18 @@ public partial class CafeOwner : Node2D
 		if (!@event.IsActionPressed("interact") || IsMoving)
 			return;
 
-		GD.Print($"Owner interacts with {_grid.KindAt(TargetCell)} at {TargetCell}");
+		var thing = _grid.InteractableAt(TargetCell);
+		if (thing != null)
+			thing.Interact(this);
+		else
+			GD.Print($"Nothing to do with {_grid.KindAt(TargetCell)} at {TargetCell}");
+
 		EmitSignal(SignalName.Interacted, TargetCell);
 		GetViewport().SetInputAsHandled();
 	}
 
-	/// <summary>The owner stays on plain floor: not seats, the door, or solid tiles.</summary>
-	public bool CanStandOn(Vector2I cell)
-	{
-		var kind = _grid.KindAt(cell);
-		return _grid.IsWalkable(cell) && (kind == TileKind.Floor || kind == TileKind.OrderSpot);
-	}
+	/// <summary>The owner stays on plain floor: not seats, the door, the customers' order spot, or solid tiles.</summary>
+	public bool CanStandOn(Vector2I cell) => _grid.IsWalkable(cell) && _grid.KindAt(cell) == TileKind.Floor;
 
 	private void StartStep(Vector2I next)
 	{
@@ -126,5 +140,12 @@ public partial class CafeOwner : Node2D
 		var tip = f * (half - 2);
 		var bas = f * (half - 12);
 		DrawColoredPolygon(new[] { tip, bas + side * 7, bas - side * 7 }, Palette.Owner);
+
+		// Carried item, held above the head.
+		if (HeldItem?.Icon != null)
+		{
+			DrawCircle(new Vector2(0, -34), 17, Palette.Wall);
+			DrawTextureRect(HeldItem.Icon, new Rect2(-14, -48, 28, 28), false, Palette.Item);
+		}
 	}
 }

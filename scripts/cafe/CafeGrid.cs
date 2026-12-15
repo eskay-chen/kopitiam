@@ -41,13 +41,21 @@ public partial class CafeGrid : Node2D
 	private readonly List<Vector2I> _seats = new();
 	private readonly List<Vector2I> _counter = new();
 	private readonly AStarGrid2D _astar = new();
+	private readonly Dictionary<Vector2I, IInteractable> _interactables = new();
+	private bool _built;
 
 	private Texture2D _stationIcon;
 	private Texture2D _seatIcon;
 	private Texture2D _doorIcon;
 
-	public override void _Ready()
+	// Built on entering the tree (not in _Ready) so child nodes can use the layout in their own _Ready,
+	// which Godot runs before the parent's.
+	public override void _EnterTree()
 	{
+		if (_built)
+			return;
+		_built = true;
+
 		_stationIcon = GD.Load<Texture2D>("res://assets/icons/coffee-pot.svg");
 		_seatIcon = GD.Load<Texture2D>("res://assets/icons/seat.svg");
 		_doorIcon = GD.Load<Texture2D>("res://assets/icons/door.svg");
@@ -92,6 +100,18 @@ public partial class CafeGrid : Node2D
 
 		QueueRedraw();
 	}
+
+	/// <summary>Registers what the owner uses when facing this cell. Replaces anything already there.</summary>
+	public void SetInteractable(Vector2I cell, IInteractable thing) => _interactables[cell] = thing;
+
+	/// <summary>Removes a registration, but only if it still belongs to this thing.</summary>
+	public void ClearInteractable(Vector2I cell, IInteractable thing)
+	{
+		if (_interactables.TryGetValue(cell, out var current) && current == thing)
+			_interactables.Remove(cell);
+	}
+
+	public IInteractable InteractableAt(Vector2I cell) => _interactables.GetValueOrDefault(cell);
 
 	public bool IsInside(Vector2I cell) => _astar.IsInBoundsv(cell);
 

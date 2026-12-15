@@ -2,6 +2,10 @@
 
 [ext_resource type="Script" uid="uid://d1liyhu03vdxh" path="res://scripts/cafe/CafeGrid.cs" id="1_grid"]
 [ext_resource type="Script" path="res://scripts/owner/CafeOwner.cs" id="2_owner"]
+[ext_resource type="Script" path="res://scripts/cafe/BrewStation.cs" id="3_station"]
+[ext_resource type="Resource" path="res://data/recipes/coffee.tres" id="4_coffee_recipe"]
+[ext_resource type="Script" path="res://scripts/customer/Customer.cs" id="5_customer"]
+[ext_resource type="Resource" path="res://data/items/coffee.tres" id="6_coffee"]
 
 [node name="Main" type="Node2D" unique_id=879599363]
 
@@ -9,6 +13,14 @@
 position = Vector2(192, 68)
 script = ExtResource("1_grid")
 ShowDebugPaths = true
+
+[node name="CoffeeStation" type="Node2D" parent="CafeGrid"]
+script = ExtResource("3_station")
+Recipe = ExtResource("4_coffee_recipe")
+
+[node name="Customer" type="Node2D" parent="CafeGrid"]
+script = ExtResource("5_customer")
+Wants = ExtResource("6_coffee")
 
 [node name="Owner" type="Node2D" parent="CafeGrid"]
 script = ExtResource("2_owner")
