@@ -8,7 +8,7 @@ namespace Kopitiam;
 /// Sits on the grid's station cell and draws a progress bar above it.
 /// </summary>
 [GlobalClass]
-public partial class BrewStation : Node2D, IInteractable
+public partial class BrewStation : Node2D, IInteractable, IDebugInfo
 {
 	public enum BrewState { Idle, Brewing, Ready }
 
@@ -27,7 +27,12 @@ public partial class BrewStation : Node2D, IInteractable
 		_grid = GetParent<CafeGrid>();
 		Position = _grid.CellToLocal(_grid.StationCell);
 		_grid.SetInteractable(_grid.StationCell, this);
+		AddToGroup(IDebugInfo.Group);
 	}
+
+	public string DebugText => State == BrewState.Brewing
+		? $"{Name}\nBrewing {Progress:P0}"
+		: $"{Name}\n{State}";
 
 	public override void _ExitTree() => _grid?.ClearInteractable(_grid.StationCell, this);
 

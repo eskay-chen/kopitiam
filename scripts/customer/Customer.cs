@@ -11,7 +11,7 @@ namespace Kopitiam;
 /// by facing the counter tile in front of them.
 /// </summary>
 [GlobalClass]
-public partial class Customer : Node2D, IInteractable
+public partial class Customer : Node2D, IInteractable, IDebugInfo
 {
 	public enum CustomerState { Queueing, WantsToOrder, WaitingForItem, GoingToSeat, Drinking, Leaving }
 
@@ -57,6 +57,30 @@ public partial class Customer : Node2D, IInteractable
 		_font = GD.Load<Font>("res://assets/fonts/Fredoka-VariableFont_wdth,wght.ttf");
 		Cell = _grid.DoorCell;
 		Position = _grid.CellToLocal(Cell);
+		AddToGroup(IDebugInfo.Group);
+	}
+
+	public string DebugText => State switch
+	{
+		CustomerState.Drinking => $"{Person.DisplayName}\nDrinking {_drinkTimer:0.0}s",
+		CustomerState.Leaving => $"{Person.DisplayName}\nLeaving ({(_paid ? "paid" : "unhappy")})",
+		CustomerState.GoingToSeat => $"{Person.DisplayName}\nGoingToSeat {_seat}",
+		_ => $"{Person.DisplayName}\n{State}, patience {_patience:0}s",
+	};
+
+	public Vector2[] DebugPath
+	{
+		get
+		{
+			if (_path.Count == 0)
+				return System.Array.Empty<Vector2>();
+			var points = new Vector2[_path.Count + 1];
+			points[0] = GlobalPosition;
+			int i = 1;
+			foreach (var p in _path)
+				points[i++] = _grid.ToGlobal(p);
+			return points;
+		}
 	}
 
 	public override void _ExitTree() => _grid?.ClearInteractable(CounterCell, this);

@@ -9,7 +9,7 @@ namespace Kopitiam;
 /// Named CafeOwner because Godot nodes already have a property called Owner.
 /// </summary>
 [GlobalClass]
-public partial class CafeOwner : Node2D
+public partial class CafeOwner : Node2D, IDebugInfo
 {
 	/// <summary>Fired when the interact key is pressed, with the cell being faced.</summary>
 	[Signal] public delegate void InteractedEventHandler(Vector2I cell);
@@ -60,7 +60,11 @@ public partial class CafeOwner : Node2D
 		_icon = GD.Load<Texture2D>("res://assets/icons/customer.svg");
 		Cell = StartCell;
 		Position = _grid.CellToLocal(Cell);
+		AddToGroup(IDebugInfo.Group);
 	}
+
+	public string DebugText =>
+		$"Owner {Cell}\n{(IsMoving ? "walking" : "idle")}, holding {HeldItem?.DisplayName ?? "nothing"}";
 
 	public override void _Process(double delta)
 	{

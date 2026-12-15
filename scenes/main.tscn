@@ -9,6 +9,7 @@
 [ext_resource type="Resource" path="res://data/townspeople/auntie_mei.tres" id="7_auntie_mei"]
 [ext_resource type="Resource" path="res://data/townspeople/uncle_lim.tres" id="8_uncle_lim"]
 [ext_resource type="Script" path="res://scripts/ui/MoneyDisplay.cs" id="9_money"]
+[ext_resource type="Script" path="res://scripts/ui/DebugOverlay.cs" id="10_debug"]
 
 [node name="Main" type="Node2D" unique_id=879599363]
 
@@ -27,6 +28,9 @@ Townspeople = Array[ExtResource("6_person")]([ExtResource("7_auntie_mei"), ExtRe
 
 [node name="Owner" type="Node2D" parent="CafeGrid"]
 script = ExtResource("2_owner")
+
+[node name="DebugOverlay" type="Node2D" parent="."]
+script = ExtResource("10_debug")
 
 [node name="HUD" type="CanvasLayer" parent="."]
 
