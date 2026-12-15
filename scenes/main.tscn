@@ -4,8 +4,10 @@
 [ext_resource type="Script" path="res://scripts/owner/CafeOwner.cs" id="2_owner"]
 [ext_resource type="Script" path="res://scripts/cafe/BrewStation.cs" id="3_station"]
 [ext_resource type="Resource" path="res://data/recipes/coffee.tres" id="4_coffee_recipe"]
-[ext_resource type="Script" path="res://scripts/customer/Customer.cs" id="5_customer"]
-[ext_resource type="Resource" path="res://data/items/coffee.tres" id="6_coffee"]
+[ext_resource type="Script" path="res://scripts/customer/CustomerManager.cs" id="5_customers"]
+[ext_resource type="Script" path="res://scripts/data/TownspersonData.cs" id="6_person"]
+[ext_resource type="Resource" path="res://data/townspeople/auntie_mei.tres" id="7_auntie_mei"]
+[ext_resource type="Resource" path="res://data/townspeople/uncle_lim.tres" id="8_uncle_lim"]
 
 [node name="Main" type="Node2D" unique_id=879599363]
 
@@ -18,9 +20,9 @@ ShowDebugPaths = true
 script = ExtResource("3_station")
 Recipe = ExtResource("4_coffee_recipe")
 
-[node name="Customer" type="Node2D" parent="CafeGrid"]
-script = ExtResource("5_customer")
-Wants = ExtResource("6_coffee")
+[node name="Customers" type="Node2D" parent="CafeGrid"]
+script = ExtResource("5_customers")
+Townspeople = Array[ExtResource("6_person")]([ExtResource("7_auntie_mei"), ExtResource("8_uncle_lim")])
 
 [node name="Owner" type="Node2D" parent="CafeGrid"]
 script = ExtResource("2_owner")

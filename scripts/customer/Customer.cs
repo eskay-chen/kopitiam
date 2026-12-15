@@ -1,61 +1,116 @@
+using System.Collections.Generic;
 using Godot;
 
 namespace Kopitiam;
 
 /// <summary>
-/// Week 1 stand-in customer: stands at the order spot and loops
-/// wants to order → waiting for the item → paid (+ pop-up) → wants to order again.
-/// The owner talks to it by facing the counter tile in front of it.
-/// The real customer (walk in, queue, patience, seats) builds on this next.
+/// One visit by a townsperson: walk in, queue, order at the counter, wait (patience bar),
+/// get served, drink at a seat, then leave through the door with a "+price" pop-up.
+/// Created by CustomerManager. The owner talks to the customer at the front of the queue
+/// by facing the counter tile in front of them.
 /// </summary>
 [GlobalClass]
 public partial class Customer : Node2D, IInteractable
 {
-	public enum CustomerState { WantsToOrder, WaitingForItem, Paid }
+	public enum CustomerState { Queueing, WantsToOrder, WaitingForItem, GoingToSeat, Drinking, Leaving }
 
-	/// <summary>What this customer orders.</summary>
-	[Export] public ItemData Wants { get; set; }
+	/// <summary>Walking speed in tiles per second.</summary>
+	[Export] public float Speed { get; set; } = 3f;
 
-	/// <summary>Seconds the "+" pop-up shows before the customer orders again.</summary>
-	[Export] public float ResetDelay { get; set; } = 1.5f;
+	/// <summary>Seconds spent drinking at a seat.</summary>
+	[Export] public float DrinkTime { get; set; } = 5f;
 
-	public CustomerState State { get; private set; } = CustomerState.WantsToOrder;
+	public TownspersonData Person { get; private set; }
+	public CustomerState State { get; private set; } = CustomerState.Queueing;
+	public Vector2I Cell { get; private set; }
 
+	/// <summary>1 when they arrive, 0 when patience has run out.</summary>
+	public float PatienceLeft => Person.Patience <= 0f ? 1f : Mathf.Clamp(_patience / Person.Patience, 0f, 1f);
+
+	private const float PopUpTime = 1.2f;
+
+	private CustomerManager _manager;
 	private CafeGrid _grid;
 	private Texture2D _icon;
 	private Font _font;
-	private Vector2I _counterCell;
-	private float _timer;
+	private readonly Queue<Vector2> _path = new();
+	private Vector2I _queueCell;
+	private Vector2I? _seat;
+	private float _patience;
+	private float _drinkTimer;
+	private float _popUpTimer;
+
+	/// <summary>Called by CustomerManager before the customer is added to the tree.</summary>
+	public void Setup(CustomerManager manager, TownspersonData person)
+	{
+		_manager = manager;
+		_grid = manager.Grid;
+		Person = person;
+		_patience = person.Patience;
+	}
 
 	public override void _Ready()
 	{
-		_grid = GetParent<CafeGrid>();
-		_icon = GD.Load<Texture2D>("res://assets/icons/customer.svg");
+		_icon = Person.Icon ?? GD.Load<Texture2D>("res://assets/icons/customer.svg");
 		_font = GD.Load<Font>("res://assets/fonts/Fredoka-VariableFont_wdth,wght.ttf");
-
-		Position = _grid.CellToLocal(_grid.OrderCell);
-		_counterCell = _grid.OrderCell + Vector2I.Up;
-		_grid.SetInteractable(_counterCell, this);
+		Cell = _grid.DoorCell;
+		Position = _grid.CellToLocal(Cell);
 	}
 
-	public override void _ExitTree() => _grid?.ClearInteractable(_counterCell, this);
+	public override void _ExitTree() => _grid?.ClearInteractable(CounterCell, this);
+
+	/// <summary>The counter tile the owner faces to talk to someone at the order spot.</summary>
+	private Vector2I CounterCell => _grid.OrderCell + Vector2I.Up;
+
+	/// <summary>Where this customer should stand in the queue. The manager updates it as the queue moves.</summary>
+	public void SetQueueCell(Vector2I cell)
+	{
+		_queueCell = cell;
+		if (State == CustomerState.Queueing)
+			WalkTo(cell);
+	}
 
 	public override void _Process(double delta)
 	{
-		if (State != CustomerState.Paid)
-			return;
+		float dt = (float)delta;
 
-		_timer += (float)delta;
-		if (_timer >= ResetDelay)
-			State = CustomerState.WantsToOrder;
+		if (State is CustomerState.Queueing or CustomerState.WantsToOrder or CustomerState.WaitingForItem)
+			_patience = Mathf.Max(0f, _patience - dt);
+
+		if (_popUpTimer > 0f)
+			_popUpTimer -= dt;
+
+		bool arrived = StepAlongPath(dt);
+
+		switch (State)
+		{
+			case CustomerState.Queueing when arrived && Cell == _grid.OrderCell && _manager.IsFrontOfQueue(this):
+				State = CustomerState.WantsToOrder;
+				_grid.SetInteractable(CounterCell, this);
+				break;
+			case CustomerState.GoingToSeat when arrived:
+				State = CustomerState.Drinking;
+				_drinkTimer = DrinkTime;
+				break;
+			case CustomerState.Drinking:
+				_drinkTimer -= dt;
+				if (_drinkTimer <= 0f)
+					Leave();
+				break;
+			case CustomerState.Leaving when arrived && _popUpTimer <= 0f:
+				QueueFree();
+				break;
+		}
+
 		QueueRedraw();
 	}
 
 	public void Interact(CafeOwner owner)
 	{
-		if (Wants == null)
+		var wants = Person.FavouriteItem;
+		if (wants == null)
 		{
-			GD.PushWarning($"{Name} has no Wants item set.");
+			GD.PushWarning($"{Person.Id} has no favourite item set.");
 			return;
 		}
 
@@ -63,23 +118,72 @@ public partial class Customer : Node2D, IInteractable
 		{
 			case CustomerState.WantsToOrder:
 				State = CustomerState.WaitingForItem;
-				GD.Print($"Order taken: {Wants.DisplayName}");
 				break;
-			case CustomerState.WaitingForItem when owner.HeldItem?.Id == Wants.Id:
+			case CustomerState.WaitingForItem when owner.HeldItem?.Id == wants.Id:
 				owner.HeldItem = null;
-				State = CustomerState.Paid;
-				_timer = 0f;
-				GD.Print($"Served {Wants.DisplayName} (+{Wants.Price})");
+				_grid.ClearInteractable(CounterCell, this);
+				_manager.LeaveQueue(this);
+				_seat = _manager.ReserveSeat(this);
+				if (_seat is Vector2I seat)
+				{
+					State = CustomerState.GoingToSeat;
+					WalkTo(seat);
+				}
+				else
+				{
+					Leave();
+				}
 				break;
 		}
+	}
 
-		QueueRedraw();
+	private void Leave()
+	{
+		if (_seat is Vector2I seat)
+			_manager.ReleaseSeat(seat);
+		_seat = null;
+		State = CustomerState.Leaving;
+		_popUpTimer = PopUpTime;
+		WalkTo(_grid.DoorCell);
+	}
+
+	private void WalkTo(Vector2I target)
+	{
+		_path.Clear();
+		var from = _grid.LocalToCell(Position);
+		foreach (var point in _grid.FindPathPoints(from, target))
+			_path.Enqueue(point);
+	}
+
+	/// <summary>Moves toward the next path point. Returns true once the path is used up.</summary>
+	private bool StepAlongPath(float dt)
+	{
+		float step = Speed * CafeGrid.TileSize * dt;
+		while (_path.Count > 0 && step > 0f)
+		{
+			var next = _path.Peek();
+			float dist = Position.DistanceTo(next);
+			if (dist <= step)
+			{
+				Position = next;
+				Cell = _grid.LocalToCell(next);
+				_path.Dequeue();
+				step -= dist;
+			}
+			else
+			{
+				Position = Position.MoveToward(next, step);
+				step = 0f;
+			}
+		}
+		return _path.Count == 0;
 	}
 
 	public override void _Draw()
 	{
 		DrawTextureRect(_icon, new Rect2(-28, -28, 56, 56), false, Palette.Customer);
 
+		var wants = Person.FavouriteItem;
 		var bubble = new Vector2(20, -24);
 		switch (State)
 		{
@@ -87,17 +191,34 @@ public partial class Customer : Node2D, IInteractable
 				DrawCircle(bubble, 12, Palette.Text);
 				DrawString(_font, bubble + new Vector2(-4, 7), "!", HorizontalAlignment.Left, -1, 20, Palette.Wall);
 				break;
-			case CustomerState.WaitingForItem when Wants?.Icon != null:
+			case CustomerState.WaitingForItem when wants?.Icon != null:
 				DrawCircle(bubble, 14, Palette.Text);
-				DrawTextureRect(Wants.Icon, new Rect2(bubble - new Vector2(10, 10), new Vector2(20, 20)), false, Palette.Wall);
+				DrawTextureRect(wants.Icon, new Rect2(bubble - new Vector2(10, 10), new Vector2(20, 20)), false, Palette.Wall);
 				break;
-			case CustomerState.Paid:
-				float rise = _timer / ResetDelay * 20f;
-				var at = new Vector2(-12, -30 - rise);
-				string text = $"+{Wants.Price}";
-				DrawStringOutline(_font, at, text, HorizontalAlignment.Left, -1, 26, 6, Palette.Wall);
-				DrawString(_font, at, text, HorizontalAlignment.Left, -1, 26, Palette.Money);
+			case CustomerState.Drinking when wants?.Icon != null:
+				DrawTextureRect(wants.Icon, new Rect2(8, -4, 22, 22), false, Palette.Item);
 				break;
 		}
+
+		if (State is CustomerState.Queueing or CustomerState.WantsToOrder or CustomerState.WaitingForItem)
+			DrawPatienceBar();
+
+		if (State == CustomerState.Leaving && _popUpTimer > 0f && wants != null)
+		{
+			float rise = (1f - _popUpTimer / PopUpTime) * 24f;
+			var at = new Vector2(-12, -30 - rise);
+			string text = $"+{wants.Price}";
+			DrawStringOutline(_font, at, text, HorizontalAlignment.Left, -1, 26, 6, Palette.Wall);
+			DrawString(_font, at, text, HorizontalAlignment.Left, -1, 26, Palette.Money);
+		}
+	}
+
+	private void DrawPatienceBar()
+	{
+		float left = PatienceLeft;
+		var colour = left > 0.5f ? Palette.PatienceGood : left > 0.25f ? Palette.PatienceLow : Palette.PatienceBad;
+		var back = new Rect2(-20, 24, 40, 6);
+		DrawRect(back, Palette.Wall);
+		DrawRect(new Rect2(back.Position, new Vector2(back.Size.X * left, back.Size.Y)), colour);
 	}
 }
