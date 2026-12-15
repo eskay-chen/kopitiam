@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Godot;
 
 namespace Kopitiam;
@@ -42,6 +43,17 @@ public partial class CafeOwner : Node2D
 	private Vector2 _to;
 	private float _t;
 
+	private static readonly (string Action, Vector2I Dir)[] MoveActions =
+	{
+		("move_up", Vector2I.Up),
+		("move_down", Vector2I.Down),
+		("move_left", Vector2I.Left),
+		("move_right", Vector2I.Right),
+	};
+
+	/// <summary>Directions currently held, oldest first. The last one wins.</summary>
+	private readonly List<Vector2I> _heldDirections = new();
+
 	public override void _Ready()
 	{
 		_grid = GetParent<CafeGrid>();
@@ -52,6 +64,9 @@ public partial class CafeOwner : Node2D
 
 	public override void _Process(double delta)
 	{
+		// Track key order every frame, even mid-step, so a key pressed while walking takes over.
+		var dir = UpdateHeldDirections();
+
 		if (IsMoving)
 		{
 			_t += (float)delta / StepTime;
@@ -63,7 +78,6 @@ public partial class CafeOwner : Node2D
 			QueueRedraw();
 		}
 
-		var dir = ReadDirection();
 		if (dir == Vector2I.Zero)
 			return;
 
@@ -106,15 +120,21 @@ public partial class CafeOwner : Node2D
 		QueueRedraw();
 	}
 
-	private static Vector2I ReadDirection()
+	/// <summary>
+	/// Keeps the held directions in press order and returns the newest one,
+	/// so pressing W while holding D turns up, and letting go of W goes back to right.
+	/// </summary>
+	private Vector2I UpdateHeldDirections()
 	{
-		float x = Input.GetAxis("move_left", "move_right");
-		float y = Input.GetAxis("move_up", "move_down");
-		if (x != 0f)
-			return new Vector2I(Mathf.Sign(x), 0);
-		if (y != 0f)
-			return new Vector2I(0, Mathf.Sign(y));
-		return Vector2I.Zero;
+		foreach (var (action, dir) in MoveActions)
+		{
+			if (!Input.IsActionPressed(action))
+				_heldDirections.Remove(dir);
+			else if (!_heldDirections.Contains(dir))
+				_heldDirections.Add(dir);
+		}
+
+		return _heldDirections.Count > 0 ? _heldDirections[^1] : Vector2I.Zero;
 	}
 
 	private static bool IsInteractable(TileKind kind) =>

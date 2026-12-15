@@ -6,6 +6,7 @@ namespace Kopitiam;
 /// <summary>
 /// One visit by a townsperson: walk in, queue, order at the counter, wait (patience bar),
 /// get served, drink at a seat, then leave through the door with a "+price" pop-up.
+/// If patience runs out before being served, they leave unhappy and pay nothing.
 /// Created by CustomerManager. The owner talks to the customer at the front of the queue
 /// by facing the counter tile in front of them.
 /// </summary>
@@ -39,6 +40,7 @@ public partial class Customer : Node2D, IInteractable
 	private float _patience;
 	private float _drinkTimer;
 	private float _popUpTimer;
+	private bool _paid;
 
 	/// <summary>Called by CustomerManager before the customer is added to the tree.</summary>
 	public void Setup(CustomerManager manager, TownspersonData person)
@@ -75,7 +77,11 @@ public partial class Customer : Node2D, IInteractable
 		float dt = (float)delta;
 
 		if (State is CustomerState.Queueing or CustomerState.WantsToOrder or CustomerState.WaitingForItem)
+		{
 			_patience = Mathf.Max(0f, _patience - dt);
+			if (_patience <= 0f)
+				GiveUp();
+		}
 
 		if (_popUpTimer > 0f)
 			_popUpTimer -= dt;
@@ -95,7 +101,7 @@ public partial class Customer : Node2D, IInteractable
 			case CustomerState.Drinking:
 				_drinkTimer -= dt;
 				if (_drinkTimer <= 0f)
-					Leave();
+					Leave(paid: true);
 				break;
 			case CustomerState.Leaving when arrived && _popUpTimer <= 0f:
 				QueueFree();
@@ -131,14 +137,27 @@ public partial class Customer : Node2D, IInteractable
 				}
 				else
 				{
-					Leave();
+					Leave(paid: true);
 				}
 				break;
 		}
 	}
 
-	private void Leave()
+	/// <summary>Out of patience: step out of the queue and leave without paying.</summary>
+	private void GiveUp()
 	{
+		_grid.ClearInteractable(CounterCell, this);
+		_manager.LeaveQueue(this);
+		Leave(paid: false);
+	}
+
+	/// <summary>Frees the seat and heads for the door. A paying customer adds their item's price to the till.</summary>
+	private void Leave(bool paid)
+	{
+		_paid = paid;
+		if (paid && Person.FavouriteItem != null)
+			GameState.Instance?.AddMoney(Person.FavouriteItem.Price);
+
 		if (_seat is Vector2I seat)
 			_manager.ReleaseSeat(seat);
 		_seat = null;
@@ -203,7 +222,10 @@ public partial class Customer : Node2D, IInteractable
 		if (State is CustomerState.Queueing or CustomerState.WantsToOrder or CustomerState.WaitingForItem)
 			DrawPatienceBar();
 
-		if (State == CustomerState.Leaving && _popUpTimer > 0f && wants != null)
+		if (State == CustomerState.Leaving && !_paid)
+			DrawUnhappyBubble(bubble);
+
+		if (State == CustomerState.Leaving && _paid && _popUpTimer > 0f && wants != null)
 		{
 			float rise = (1f - _popUpTimer / PopUpTime) * 24f;
 			var at = new Vector2(-12, -30 - rise);
@@ -211,6 +233,14 @@ public partial class Customer : Node2D, IInteractable
 			DrawStringOutline(_font, at, text, HorizontalAlignment.Left, -1, 26, 6, Palette.Wall);
 			DrawString(_font, at, text, HorizontalAlignment.Left, -1, 26, Palette.Money);
 		}
+	}
+
+	/// <summary>A red bubble with a cross, shown while an unhappy customer walks out.</summary>
+	private void DrawUnhappyBubble(Vector2 at)
+	{
+		DrawCircle(at, 12, Palette.PatienceBad);
+		DrawLine(at + new Vector2(-5, -5), at + new Vector2(5, 5), Palette.Text, 3f);
+		DrawLine(at + new Vector2(5, -5), at + new Vector2(-5, 5), Palette.Text, 3f);
 	}
 
 	private void DrawPatienceBar()
