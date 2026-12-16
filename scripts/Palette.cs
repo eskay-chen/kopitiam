@@ -31,4 +31,6 @@ public static class Palette
 	public static readonly Color PatienceGood = Color.FromHtml("#7bc96f");
 	public static readonly Color PatienceLow = Color.FromHtml("#e8c547");
 	public static readonly Color PatienceBad = Color.FromHtml("#d9534f");
+	public static readonly Color Friendship = Color.FromHtml("#e86a92");
+	public static readonly Color Panel = Color.FromHtml("#241f1ee6");
 }

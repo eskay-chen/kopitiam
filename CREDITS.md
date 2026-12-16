@@ -15,6 +15,8 @@ Colours and size were changed for this game.
 | `assets/icons/door.svg` | Door | Delapouite |
 | `assets/icons/coin.svg` | Coin | Delapouite |
 
+`assets/icons/sandwich.svg` is a placeholder drawn for this project, not from game-icons.net.
+
 When adding an icon, add a row with its author from the icon's page.
 
 ## Fonts

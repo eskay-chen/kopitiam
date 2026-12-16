@@ -4,9 +4,10 @@ using Godot;
 namespace Kopitiam;
 
 /// <summary>
-/// One visit by a townsperson: walk in, queue, order at the counter, wait (patience bar),
-/// get served, drink at a seat, then leave through the door with a "+price" pop-up.
+/// One visit by a townsperson or traveller: walk in, queue, order at the counter, wait (patience bar),
+/// get served, eat or drink at a seat, then leave through the door with a "+price" pop-up.
 /// If patience runs out before being served, they leave unhappy and pay nothing.
+/// Serving a regular their favourite item fills their friendship meter.
 /// Created by CustomerManager. The owner talks to the customer at the front of the queue
 /// by facing the counter tile in front of them.
 /// </summary>
@@ -18,17 +19,26 @@ public partial class Customer : Node2D, IInteractable, IDebugInfo
 	/// <summary>Walking speed in tiles per second.</summary>
 	[Export] public float Speed { get; set; } = 3f;
 
-	/// <summary>Seconds spent drinking at a seat.</summary>
+	/// <summary>Seconds spent eating or drinking at a seat.</summary>
 	[Export] public float DrinkTime { get; set; } = 5f;
 
 	public TownspersonData Person { get; private set; }
+
+	/// <summary>What they asked for on this visit.</summary>
+	public ItemData Order { get; private set; }
+
 	public CustomerState State { get; private set; } = CustomerState.Queueing;
 	public Vector2I Cell { get; private set; }
+
+	/// <summary>True if this is a regular being served their favourite.</summary>
+	public bool OrderedFavourite => Person.IsRegular && Order != null && Order.Id == Person.FavouriteItem?.Id;
 
 	/// <summary>1 when they arrive, 0 when patience has run out.</summary>
 	public float PatienceLeft => Person.Patience <= 0f ? 1f : Mathf.Clamp(_patience / Person.Patience, 0f, 1f);
 
 	private const float PopUpTime = 1.2f;
+	private const float SpeechTime = 3.5f;
+	private const int SpeechFontSize = 15;
 
 	private CustomerManager _manager;
 	private CafeGrid _grid;
@@ -40,14 +50,17 @@ public partial class Customer : Node2D, IInteractable, IDebugInfo
 	private float _patience;
 	private float _drinkTimer;
 	private float _popUpTimer;
+	private float _speechTimer;
 	private bool _paid;
+	private bool _madeFriend;
 
 	/// <summary>Called by CustomerManager before the customer is added to the tree.</summary>
-	public void Setup(CustomerManager manager, TownspersonData person)
+	public void Setup(CustomerManager manager, TownspersonData person, ItemData order)
 	{
 		_manager = manager;
 		_grid = manager.Grid;
 		Person = person;
+		Order = order;
 		_patience = person.Patience;
 	}
 
@@ -62,10 +75,10 @@ public partial class Customer : Node2D, IInteractable, IDebugInfo
 
 	public string DebugText => State switch
 	{
-		CustomerState.Drinking => $"{Person.DisplayName}\nDrinking {_drinkTimer:0.0}s",
+		CustomerState.Drinking => $"{Person.DisplayName}\nEating {Order?.DisplayName} {_drinkTimer:0.0}s",
 		CustomerState.Leaving => $"{Person.DisplayName}\nLeaving ({(_paid ? "paid" : "unhappy")})",
 		CustomerState.GoingToSeat => $"{Person.DisplayName}\nGoingToSeat {_seat}",
-		_ => $"{Person.DisplayName}\n{State}, patience {_patience:0}s",
+		_ => $"{Person.DisplayName} wants {Order?.DisplayName}\n{State}, patience {_patience:0}s",
 	};
 
 	public Vector2[] DebugPath
@@ -110,6 +123,13 @@ public partial class Customer : Node2D, IInteractable, IDebugInfo
 		if (_popUpTimer > 0f)
 			_popUpTimer -= dt;
 
+		if (_speechTimer > 0f)
+		{
+			_speechTimer -= dt;
+			if (_speechTimer <= 0f)
+				ZIndex = 0;
+		}
+
 		bool arrived = StepAlongPath(dt);
 
 		switch (State)
@@ -137,10 +157,9 @@ public partial class Customer : Node2D, IInteractable, IDebugInfo
 
 	public void Interact(CafeOwner owner)
 	{
-		var wants = Person.FavouriteItem;
-		if (wants == null)
+		if (Order == null)
 		{
-			GD.PushWarning($"{Person.Id} has no favourite item set.");
+			GD.PushWarning($"{Person.Id} has no order.");
 			return;
 		}
 
@@ -148,23 +167,56 @@ public partial class Customer : Node2D, IInteractable, IDebugInfo
 		{
 			case CustomerState.WantsToOrder:
 				State = CustomerState.WaitingForItem;
+				if (Person.IsRegular && !string.IsNullOrWhiteSpace(Person.FlavourLine))
+					Say();
 				break;
-			case CustomerState.WaitingForItem when owner.HeldItem?.Id == wants.Id:
+			case CustomerState.WaitingForItem when owner.HeldItem?.Id == Order.Id:
 				owner.HeldItem = null;
-				_grid.ClearInteractable(CounterCell, this);
-				_manager.LeaveQueue(this);
-				_seat = _manager.ReserveSeat(this);
-				if (_seat is Vector2I seat)
-				{
-					State = CustomerState.GoingToSeat;
-					WalkTo(seat);
-				}
-				else
-				{
-					Leave(paid: true);
-				}
+				Served();
 				break;
 		}
+	}
+
+	private void Served()
+	{
+		_grid.ClearInteractable(CounterCell, this);
+		_manager.LeaveQueue(this);
+
+		if (OrderedFavourite)
+		{
+			GameState.Instance?.AddFriendship(Person.Id, _manager.FriendshipPerFavourite);
+			_madeFriend = true;
+		}
+
+		Bounce();
+
+		_seat = _manager.ReserveSeat(this);
+		if (_seat is Vector2I seat)
+		{
+			State = CustomerState.GoingToSeat;
+			WalkTo(seat);
+		}
+		else
+		{
+			Leave(paid: true); // no free seat: takeaway
+		}
+	}
+
+	/// <summary>A quick squash-and-stretch so a served customer visibly reacts.</summary>
+	private void Bounce()
+	{
+		Scale = Vector2.One;
+		var tween = CreateTween();
+		tween.TweenProperty(this, "scale", new Vector2(1.35f, 0.75f), 0.07);
+		tween.TweenProperty(this, "scale", new Vector2(0.85f, 1.25f), 0.08);
+		tween.TweenProperty(this, "scale", Vector2.One, 0.45)
+			.SetTrans(Tween.TransitionType.Elastic).SetEase(Tween.EaseType.Out);
+	}
+
+	private void Say()
+	{
+		_speechTimer = SpeechTime;
+		ZIndex = 10; // keep the bubble above customers behind in the queue
 	}
 
 	/// <summary>Out of patience: step out of the queue and leave without paying.</summary>
@@ -172,15 +224,18 @@ public partial class Customer : Node2D, IInteractable, IDebugInfo
 	{
 		_grid.ClearInteractable(CounterCell, this);
 		_manager.LeaveQueue(this);
+		GameState.Instance?.RecordGaveUp();
+		if (Person.IsRegular)
+			GameState.Instance?.AddFriendship(Person.Id, -_manager.FriendshipLostOnGiveUp);
 		Leave(paid: false);
 	}
 
-	/// <summary>Frees the seat and heads for the door. A paying customer adds their item's price to the till.</summary>
+	/// <summary>Frees the seat and heads for the door. A paying customer adds their order's price to the till.</summary>
 	private void Leave(bool paid)
 	{
 		_paid = paid;
-		if (paid && Person.FavouriteItem != null)
-			GameState.Instance?.AddMoney(Person.FavouriteItem.Price);
+		if (paid && Order != null)
+			GameState.Instance?.RecordSale(Order.Price);
 
 		if (_seat is Vector2I seat)
 			_manager.ReleaseSeat(seat);
@@ -224,9 +279,8 @@ public partial class Customer : Node2D, IInteractable, IDebugInfo
 
 	public override void _Draw()
 	{
-		DrawTextureRect(_icon, new Rect2(-28, -28, 56, 56), false, Palette.Customer);
+		DrawTextureRect(_icon, new Rect2(-28, -28, 56, 56), false, Person.Colour);
 
-		var wants = Person.FavouriteItem;
 		var bubble = new Vector2(20, -24);
 		switch (State)
 		{
@@ -234,12 +288,12 @@ public partial class Customer : Node2D, IInteractable, IDebugInfo
 				DrawCircle(bubble, 12, Palette.Text);
 				DrawString(_font, bubble + new Vector2(-4, 7), "!", HorizontalAlignment.Left, -1, 20, Palette.Wall);
 				break;
-			case CustomerState.WaitingForItem when wants?.Icon != null:
+			case CustomerState.WaitingForItem when Order?.Icon != null:
 				DrawCircle(bubble, 14, Palette.Text);
-				DrawTextureRect(wants.Icon, new Rect2(bubble - new Vector2(10, 10), new Vector2(20, 20)), false, Palette.Wall);
+				DrawTextureRect(Order.Icon, new Rect2(bubble - new Vector2(10, 10), new Vector2(20, 20)), false, Palette.Wall);
 				break;
-			case CustomerState.Drinking when wants?.Icon != null:
-				DrawTextureRect(wants.Icon, new Rect2(8, -4, 22, 22), false, Palette.Item);
+			case CustomerState.Drinking when Order?.Icon != null:
+				DrawTextureRect(Order.Icon, new Rect2(8, -4, 22, 22), false, Palette.Item);
 				break;
 		}
 
@@ -249,14 +303,38 @@ public partial class Customer : Node2D, IInteractable, IDebugInfo
 		if (State == CustomerState.Leaving && !_paid)
 			DrawUnhappyBubble(bubble);
 
-		if (State == CustomerState.Leaving && _paid && _popUpTimer > 0f && wants != null)
+		if (_madeFriend && State is CustomerState.GoingToSeat or CustomerState.Drinking)
+			DrawHeart(new Vector2(-20, -26), 7f, Palette.Friendship);
+
+		if (State == CustomerState.Leaving && _paid && _popUpTimer > 0f && Order != null)
 		{
 			float rise = (1f - _popUpTimer / PopUpTime) * 24f;
 			var at = new Vector2(-12, -30 - rise);
-			string text = $"+{wants.Price}";
+			string text = $"+{Order.Price}";
 			DrawStringOutline(_font, at, text, HorizontalAlignment.Left, -1, 26, 6, Palette.Wall);
 			DrawString(_font, at, text, HorizontalAlignment.Left, -1, 26, Palette.Money);
 		}
+
+		if (_speechTimer > 0f)
+			DrawSpeech(Person.FlavourLine);
+	}
+
+	/// <summary>The flavour line in a box above the head, pointing down at the speaker.</summary>
+	private void DrawSpeech(string text)
+	{
+		var size = _font.GetStringSize(text, HorizontalAlignment.Left, -1, SpeechFontSize);
+		var box = new Rect2(new Vector2(-size.X / 2f - 8, -70 - size.Y), size + new Vector2(16, 10));
+		DrawRect(box, Palette.Text);
+		DrawRect(box, Person.Colour, false, 2f);
+		DrawColoredPolygon(new[] { new Vector2(-6, box.End.Y), new Vector2(6, box.End.Y), new Vector2(0, box.End.Y + 8) }, Palette.Text);
+		DrawString(_font, new Vector2(box.Position.X + 8, box.End.Y - 9), text, HorizontalAlignment.Left, -1, SpeechFontSize, Palette.Wall);
+	}
+
+	private void DrawHeart(Vector2 at, float r, Color colour)
+	{
+		DrawCircle(at + new Vector2(-r * 0.5f, 0), r * 0.6f, colour);
+		DrawCircle(at + new Vector2(r * 0.5f, 0), r * 0.6f, colour);
+		DrawColoredPolygon(new[] { at + new Vector2(-r * 1.05f, r * 0.2f), at + new Vector2(r * 1.05f, r * 0.2f), at + new Vector2(0, r * 1.3f) }, colour);
 	}
 
 	/// <summary>A red bubble with a cross, shown while an unhappy customer walks out.</summary>

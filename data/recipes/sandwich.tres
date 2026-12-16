@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="RecipeData" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/RecipeData.cs" id="1_recipe"]
+[ext_resource type="Script" path="res://scripts/data/ItemData.cs" id="2_item"]
+[ext_resource type="Resource" path="res://data/items/sandwich.tres" id="3_sandwich"]
+
+[resource]
+script = ExtResource("1_recipe")
+Id = "sandwich"
+Output = ExtResource("3_sandwich")
+Inputs = Array[ExtResource("2_item")]([])
+BrewTime = 6.0
+Station = "sandwich_board"

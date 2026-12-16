@@ -3,9 +3,10 @@ using Godot;
 namespace Kopitiam;
 
 /// <summary>
-/// A station that brews one recipe. Interact with empty hands to start brewing;
-/// when it is ready, interact again with empty hands to pick up the cup.
-/// Sits on the grid's station cell and draws a progress bar above it.
+/// A station that makes one recipe. Interact with empty hands to start it;
+/// when it is ready, interact again with empty hands to pick up the result.
+/// Claims its Cell on the parent CafeGrid and draws itself plus a progress bar,
+/// so a new station is just another node in the scene with a recipe.
 /// </summary>
 [GlobalClass]
 public partial class BrewStation : Node2D, IInteractable, IDebugInfo
@@ -13,6 +14,12 @@ public partial class BrewStation : Node2D, IInteractable, IDebugInfo
 	public enum BrewState { Idle, Brewing, Ready }
 
 	[Export] public RecipeData Recipe { get; set; }
+
+	/// <summary>Grid cell the station stands on. Must be plain floor next to where the owner can stand.</summary>
+	[Export] public Vector2I Cell { get; set; } = new(4, 1);
+
+	/// <summary>Picture on the station. Leave empty to show the recipe's output icon.</summary>
+	[Export] public Texture2D StationIcon { get; set; }
 
 	public BrewState State { get; private set; } = BrewState.Idle;
 
@@ -25,8 +32,9 @@ public partial class BrewStation : Node2D, IInteractable, IDebugInfo
 	public override void _Ready()
 	{
 		_grid = GetParent<CafeGrid>();
-		Position = _grid.CellToLocal(_grid.StationCell);
-		_grid.SetInteractable(_grid.StationCell, this);
+		Position = _grid.CellToLocal(Cell);
+		_grid.AddStation(Cell);
+		_grid.SetInteractable(Cell, this);
 		AddToGroup(IDebugInfo.Group);
 	}
 
@@ -34,7 +42,11 @@ public partial class BrewStation : Node2D, IInteractable, IDebugInfo
 		? $"{Name}\nBrewing {Progress:P0}"
 		: $"{Name}\n{State}";
 
-	public override void _ExitTree() => _grid?.ClearInteractable(_grid.StationCell, this);
+	public override void _ExitTree()
+	{
+		_grid?.ClearInteractable(Cell, this);
+		_grid?.RemoveStation(Cell);
+	}
 
 	public override void _Process(double delta)
 	{
@@ -73,6 +85,12 @@ public partial class BrewStation : Node2D, IInteractable, IDebugInfo
 	public override void _Draw()
 	{
 		const float half = CafeGrid.TileSize / 2f;
+
+		var tile = new Rect2(-half, -half, CafeGrid.TileSize, CafeGrid.TileSize);
+		DrawRect(tile.Grow(-4), Palette.Furniture.Darkened(0.3f));
+		var icon = StationIcon ?? Recipe?.Output?.Icon;
+		if (icon != null)
+			DrawTextureRect(icon, tile.Grow(-8), false, Palette.Item);
 
 		if (State == BrewState.Brewing)
 		{

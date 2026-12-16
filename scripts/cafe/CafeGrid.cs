@@ -14,12 +14,13 @@ public partial class CafeGrid : Node2D
 {
 	public const int TileSize = 64;
 
-	// # wall   . floor   K counter   S coffee station
+	// # wall   . floor   K counter
 	// h seat   D door    o where customers stand to order (floor)
+	// Stations are not in the map: each BrewStation node claims its own cell with AddStation.
 	private static readonly string[] Layout =
 	{
 		"############",
-		"#...S......#",
+		"#..........#",
 		"#..........#",
 		"#KKKK......#",
 		"#.o........#",
@@ -34,7 +35,6 @@ public partial class CafeGrid : Node2D
 	public Vector2I Size { get; private set; }
 	public Vector2I DoorCell { get; private set; }
 	public Vector2I OrderCell { get; private set; }
-	public Vector2I StationCell { get; private set; }
 	public IReadOnlyList<Vector2I> SeatCells => _seats;
 	public IReadOnlyList<Vector2I> CounterCells => _counter;
 
@@ -42,9 +42,9 @@ public partial class CafeGrid : Node2D
 	private readonly List<Vector2I> _counter = new();
 	private readonly AStarGrid2D _astar = new();
 	private readonly Dictionary<Vector2I, IInteractable> _interactables = new();
+	private readonly HashSet<Vector2I> _stations = new();
 	private bool _built;
 
-	private Texture2D _stationIcon;
 	private Texture2D _seatIcon;
 	private Texture2D _doorIcon;
 
@@ -56,7 +56,6 @@ public partial class CafeGrid : Node2D
 			return;
 		_built = true;
 
-		_stationIcon = GD.Load<Texture2D>("res://assets/icons/coffee-pot.svg");
 		_seatIcon = GD.Load<Texture2D>("res://assets/icons/seat.svg");
 		_doorIcon = GD.Load<Texture2D>("res://assets/icons/door.svg");
 
@@ -81,10 +80,6 @@ public partial class CafeGrid : Node2D
 						_counter.Add(cell);
 						_astar.SetPointSolid(cell);
 						break;
-					case 'S':
-						StationCell = cell;
-						_astar.SetPointSolid(cell);
-						break;
 					case 'h':
 						_seats.Add(cell);
 						break;
@@ -99,6 +94,22 @@ public partial class CafeGrid : Node2D
 		}
 
 		QueueRedraw();
+	}
+
+	/// <summary>Marks a floor cell as a station: solid, and highlighted when the owner faces it.</summary>
+	public void AddStation(Vector2I cell)
+	{
+		if (TileAt(cell) != '.')
+			GD.PushWarning($"Station placed on {KindAt(cell)} at {cell}; stations belong on plain floor.");
+		_stations.Add(cell);
+		_astar.SetPointSolid(cell);
+	}
+
+	public void RemoveStation(Vector2I cell)
+	{
+		if (!_stations.Remove(cell))
+			return;
+		_astar.SetPointSolid(cell, TileAt(cell) is '#' or 'K');
 	}
 
 	/// <summary>Registers what the owner uses when facing this cell. Replaces anything already there.</summary>
@@ -132,12 +143,13 @@ public partial class CafeGrid : Node2D
 	{
 		if (!IsInside(cell))
 			return TileKind.Wall;
+		if (_stations.Contains(cell))
+			return TileKind.Station;
 
 		return TileAt(cell) switch
 		{
 			'#' => TileKind.Wall,
 			'K' => TileKind.Counter,
-			'S' => TileKind.Station,
 			'h' => TileKind.Seat,
 			'D' => TileKind.Door,
 			'o' => TileKind.OrderSpot,
@@ -172,10 +184,6 @@ public partial class CafeGrid : Node2D
 				{
 					case 'K':
 						DrawRect(rect.Grow(-4), Palette.Furniture);
-						break;
-					case 'S':
-						DrawRect(rect.Grow(-4), Palette.Furniture.Darkened(0.3f));
-						DrawTextureRect(_stationIcon, rect.Grow(-8), false, Palette.Item);
 						break;
 					case 'h':
 						DrawTextureRect(_seatIcon, rect.Grow(-8), false, Palette.Furniture);

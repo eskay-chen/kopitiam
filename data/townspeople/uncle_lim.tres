@@ -2,13 +2,15 @@
 
 [ext_resource type="Script" path="res://scripts/data/TownspersonData.cs" id="1_person"]
 [ext_resource type="Texture2D" uid="uid://b60lf13de5d62" path="res://assets/icons/customer.svg" id="2_icon"]
-[ext_resource type="Resource" path="res://data/items/coffee.tres" id="3_coffee"]
+[ext_resource type="Resource" path="res://data/items/coffee.tres" id="3_item"]
 
 [resource]
 script = ExtResource("1_person")
 Id = "uncle_lim"
 DisplayName = "Uncle Lim"
 Icon = ExtResource("2_icon")
-Patience = 30.0
-FavouriteItem = ExtResource("3_coffee")
-IsRegular = false
+Colour = Color(0.3569, 0.5608, 0.851, 1)
+Patience = 35.0
+FavouriteItem = ExtResource("3_item")
+FlavourLine = "Aiyo, my knees today..."
+IsRegular = true

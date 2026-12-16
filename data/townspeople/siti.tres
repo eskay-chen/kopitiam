@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="TownspersonData" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/TownspersonData.cs" id="1_person"]
+[ext_resource type="Texture2D" uid="uid://b60lf13de5d62" path="res://assets/icons/customer.svg" id="2_icon"]
+[ext_resource type="Resource" path="res://data/items/sandwich.tres" id="3_item"]
+
+[resource]
+script = ExtResource("1_person")
+Id = "siti"
+DisplayName = "Siti"
+Icon = ExtResource("2_icon")
+Colour = Color(0.5608, 0.8196, 0.4157, 1)
+Patience = 30.0
+FavouriteItem = ExtResource("3_item")
+FlavourLine = "Sandwich before class, quick!"
+IsRegular = true

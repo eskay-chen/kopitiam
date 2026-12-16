@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="TownspersonData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/TownspersonData.cs" id="1_person"]
+[ext_resource type="Texture2D" uid="uid://b60lf13de5d62" path="res://assets/icons/customer.svg" id="2_icon"]
+
+[resource]
+script = ExtResource("1_person")
+Id = "traveller"
+DisplayName = "Traveller"
+Icon = ExtResource("2_icon")
+Colour = Color(0.2471, 0.6549, 0.6275, 1)
+Patience = 25.0
+IsRegular = false
