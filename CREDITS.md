@@ -15,7 +15,7 @@ Colours and size were changed for this game.
 | `assets/icons/door.svg` | Door | Delapouite |
 | `assets/icons/coin.svg` | Coin | Delapouite |
 
-`assets/icons/sandwich.svg` and `assets/icons/toast.svg` are placeholders drawn for this project, not from game-icons.net.
+`assets/icons/sandwich.svg`, `toast.svg`, `beans.svg`, `bread.svg`, `ham.svg`, `cheese.svg`, `ham-slices.svg`, `cheese-slices.svg`, `knife.svg`, `plate.svg`, `bin.svg`, `dirty-plate.svg`, `sink.svg` and `register.svg` are placeholders drawn for this project, not from game-icons.net.
 
 When adding an icon, add a row with its author from the icon's page.
 

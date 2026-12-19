@@ -7,12 +7,12 @@
 
 [resource]
 script = ExtResource("1_person")
-Id = "uncle_lim"
-DisplayName = "Uncle Lim"
+Id = "megan"
+DisplayName = "Megan"
 Icon = ExtResource("2_icon")
 Colour = Color(0.3569, 0.5608, 0.851, 1)
 Patience = 35.0
 FavouriteItem = ExtResource("3_item")
-FlavourLine = "Aiyo, my knees today..."
 IsRegular = true
+VisitDays = 106
 RewardRecipe = ExtResource("4_reward")

@@ -14,6 +14,8 @@ public partial class CafeOwner : Node2D, IDebugInfo
 	/// <summary>Fired when the interact key is pressed, with the cell being faced.</summary>
 	[Signal] public delegate void InteractedEventHandler(Vector2I cell);
 
+	public const string Group = "cafe_owner";
+
 	[Export] public Vector2I StartCell { get; set; } = new(6, 2);
 
 	/// <summary>Seconds to walk one tile.</summary>
@@ -23,6 +25,20 @@ public partial class CafeOwner : Node2D, IDebugInfo
 	public Vector2I Facing { get; private set; } = Vector2I.Down;
 	public Vector2I TargetCell => Cell + Facing;
 	public bool IsMoving { get; private set; }
+
+	/// <summary>Standing still with the interact key held down: chopping, washing, any hands-on job.</summary>
+	public bool IsHoldingInteract => !IsMoving && Input.IsActionPressed("interact");
+
+	/// <summary>True while a station is being worked by hand this frame (set by the station).</summary>
+	public bool IsWorking => _workTimer > 0f;
+
+	/// <summary>Called each frame by a hands-on station the owner is working at, to show the owner busy.</summary>
+	public void MarkWorking() => _workTimer = 0.1f;
+
+	/// <summary>True if the owner is standing at this cell, facing it, holding interact.</summary>
+	public bool IsWorkingAt(Vector2I cell) => IsHoldingInteract && TargetCell == cell;
+
+	private float _workTimer;
 
 	/// <summary>What the owner is carrying, or null for empty hands.</summary>
 	public ItemData HeldItem
@@ -61,6 +77,7 @@ public partial class CafeOwner : Node2D, IDebugInfo
 		Cell = StartCell;
 		Position = _grid.CellToLocal(Cell);
 		AddToGroup(IDebugInfo.Group);
+		AddToGroup(Group);
 	}
 
 	public string DebugText =>
@@ -70,6 +87,12 @@ public partial class CafeOwner : Node2D, IDebugInfo
 	{
 		// Track key order every frame, even mid-step, so a key pressed while walking takes over.
 		var dir = UpdateHeldDirections();
+
+		if (_workTimer > 0f)
+		{
+			_workTimer -= (float)delta;
+			QueueRedraw();
+		}
 
 		if (IsMoving)
 		{
@@ -156,7 +179,9 @@ public partial class CafeOwner : Node2D, IDebugInfo
 			DrawRect(target.Grow(-2), Palette.Money, false, 3f);
 		}
 
-		DrawTextureRect(_icon, new Rect2(-28, -28, 56, 56), false, Palette.Owner);
+		// A small up-and-down bob while working at something by hand.
+		var bob = IsWorking ? new Vector2(0, Mathf.Sin(Time.GetTicksMsec() / 45f) * 3f) : Vector2.Zero;
+		DrawTextureRect(_icon, new Rect2(new Vector2(-28, -28) + bob, new Vector2(56, 56)), false, Palette.Owner);
 
 		// Small arrow showing which way the owner faces.
 		var f = (Vector2)Facing;

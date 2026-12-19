@@ -2,17 +2,17 @@
 
 [ext_resource type="Script" uid="uid://d1liyhu03vdxh" path="res://scripts/cafe/CafeGrid.cs" id="1_grid"]
 [ext_resource type="Script" uid="uid://dsc4646rht54" path="res://scripts/owner/CafeOwner.cs" id="2_owner"]
-[ext_resource type="Script" uid="uid://uij2khmcrqfa" path="res://scripts/cafe/BrewStation.cs" id="3_station"]
+[ext_resource type="Script" uid="uid://uij2khmcrqfa" path="res://scripts/cafe/KitchenStation.cs" id="3_station"]
 [ext_resource type="Resource" path="res://data/recipes/coffee.tres" id="4_coffee_recipe"]
 [ext_resource type="Script" uid="uid://0dsyin2rfkaf" path="res://scripts/customer/CustomerManager.cs" id="5_customers"]
 [ext_resource type="Script" uid="uid://do7dsb42pfcue" path="res://scripts/data/TownspersonData.cs" id="6_person"]
-[ext_resource type="Resource" path="res://data/townspeople/auntie_mei.tres" id="7_auntie_mei"]
-[ext_resource type="Resource" path="res://data/townspeople/uncle_lim.tres" id="8_uncle_lim"]
+[ext_resource type="Resource" path="res://data/townspeople/alex.tres" id="7_alex"]
+[ext_resource type="Resource" path="res://data/townspeople/megan.tres" id="8_megan"]
 [ext_resource type="Script" uid="uid://dd5pcmjywnvjg" path="res://scripts/ui/MoneyDisplay.cs" id="9_money"]
 [ext_resource type="Script" uid="uid://bgoycy2q5usim" path="res://scripts/ui/DebugOverlay.cs" id="10_debug"]
 [ext_resource type="Resource" path="res://data/recipes/sandwich.tres" id="11_sandwich_recipe"]
 [ext_resource type="Texture2D" path="res://assets/icons/coffee-pot.svg" id="12_coffee_pot"]
-[ext_resource type="Resource" path="res://data/townspeople/siti.tres" id="13_siti"]
+[ext_resource type="Resource" path="res://data/townspeople/hei_tong.tres" id="13_hei_tong"]
 [ext_resource type="Resource" path="res://data/townspeople/traveller.tres" id="14_traveller"]
 [ext_resource type="Resource" path="res://data/recipes/toast.tres" id="15_toast_recipe"]
 [ext_resource type="Script" path="res://scripts/cafe/DayClock.cs" id="18_clock"]
@@ -23,6 +23,25 @@
 [ext_resource type="Script" path="res://scripts/ui/ObjectiveDisplay.cs" id="23_objective"]
 [ext_resource type="Script" path="res://scripts/ui/PrepScreen.cs" id="25_prep"]
 [ext_resource type="Script" path="res://scripts/ui/EndCard.cs" id="26_end"]
+[ext_resource type="Script" path="res://scripts/cafe/IngredientShelf.cs" id="27_shelf"]
+[ext_resource type="Script" path="res://scripts/cafe/Bin.cs" id="28_bin"]
+[ext_resource type="Script" path="res://scripts/data/RecipeData.cs" id="29_recipe"]
+[ext_resource type="Resource" path="res://data/recipes/chop_ham.tres" id="30_chop_ham"]
+[ext_resource type="Resource" path="res://data/recipes/chop_cheese.tres" id="31_chop_cheese"]
+[ext_resource type="Resource" path="res://data/items/beans.tres" id="32_beans"]
+[ext_resource type="Resource" path="res://data/items/bread.tres" id="33_bread"]
+[ext_resource type="Resource" path="res://data/items/ham.tres" id="34_ham"]
+[ext_resource type="Resource" path="res://data/items/cheese.tres" id="35_cheese"]
+[ext_resource type="Texture2D" path="res://assets/icons/knife.svg" id="36_knife"]
+[ext_resource type="Script" path="res://scripts/ui/MarketPanel.cs" id="38_market"]
+[ext_resource type="Script" path="res://scripts/ui/StockDisplay.cs" id="39_stock"]
+[ext_resource type="Script" path="res://scripts/ui/RatingDisplay.cs" id="40_rating"]
+[ext_resource type="Script" path="res://scripts/cafe/Sink.cs" id="41_sink"]
+[ext_resource type="Script" path="res://scripts/cafe/CashRegister.cs" id="42_register"]
+[ext_resource type="Script" path="res://scripts/cafe/Counters.cs" id="43_counters"]
+[ext_resource type="Resource" path="res://data/items/dirty_dish.tres" id="44_dirty"]
+[ext_resource type="Script" path="res://scripts/cafe/DishRack.cs" id="45_rack"]
+[ext_resource type="Resource" path="res://data/items/clean_dish.tres" id="46_clean"]
 
 [node name="Main" type="Node2D" unique_id=879599363]
 
@@ -31,27 +50,77 @@ position = Vector2(192, 68)
 script = ExtResource("1_grid")
 ShowDebugPaths = true
 
-[node name="CoffeeStation" type="Node2D" parent="CafeGrid" unique_id=1565885608]
+[node name="BeansCrate" type="Node2D" parent="CafeGrid"]
+script = ExtResource("27_shelf")
+Ingredient = ExtResource("32_beans")
+Cell = Vector2i(1, 1)
+
+[node name="CoffeeMachine" type="Node2D" parent="CafeGrid" unique_id=1565885608]
 script = ExtResource("3_station")
-Recipe = ExtResource("4_coffee_recipe")
-Cell = Vector2i(4, 1)
+Recipes = Array[ExtResource("29_recipe")]([ExtResource("4_coffee_recipe")])
+Cell = Vector2i(2, 1)
 StationIcon = ExtResource("12_coffee_pot")
 
-[node name="SandwichStation" type="Node2D" parent="CafeGrid"]
-script = ExtResource("3_station")
-Recipe = ExtResource("11_sandwich_recipe")
-Cell = Vector2i(7, 1)
+[node name="Sink" type="Node2D" parent="CafeGrid"]
+script = ExtResource("41_sink")
+Cell = Vector2i(3, 1)
+DirtyDish = ExtResource("44_dirty")
 
-[node name="ToastStation" type="Node2D" parent="CafeGrid"]
+[node name="BreadCrate" type="Node2D" parent="CafeGrid"]
+script = ExtResource("27_shelf")
+Ingredient = ExtResource("33_bread")
+Cell = Vector2i(4, 1)
+
+[node name="HamCrate" type="Node2D" parent="CafeGrid"]
+script = ExtResource("27_shelf")
+Ingredient = ExtResource("34_ham")
+Cell = Vector2i(5, 1)
+
+[node name="CheeseCrate" type="Node2D" parent="CafeGrid"]
+script = ExtResource("27_shelf")
+Ingredient = ExtResource("35_cheese")
+Cell = Vector2i(6, 1)
+
+[node name="ChoppingBoard" type="Node2D" parent="CafeGrid"]
 script = ExtResource("3_station")
-Recipe = ExtResource("15_toast_recipe")
-Cell = Vector2i(10, 1)
+Recipes = Array[ExtResource("29_recipe")]([ExtResource("30_chop_ham"), ExtResource("31_chop_cheese")])
+Cell = Vector2i(7, 1)
+StationIcon = ExtResource("36_knife")
+NeedsHands = true
+
+[node name="AssemblyBoard" type="Node2D" parent="CafeGrid"]
+script = ExtResource("3_station")
+Recipes = Array[ExtResource("29_recipe")]([ExtResource("11_sandwich_recipe")])
+Cell = Vector2i(8, 1)
+
+[node name="Toaster" type="Node2D" parent="CafeGrid"]
+script = ExtResource("3_station")
+Recipes = Array[ExtResource("29_recipe")]([ExtResource("15_toast_recipe")])
+Cell = Vector2i(9, 1)
 StartsUnlocked = false
+
+[node name="Bin" type="Node2D" parent="CafeGrid"]
+script = ExtResource("28_bin")
+Cell = Vector2i(10, 1)
+DirtyDish = ExtResource("44_dirty")
 
 [node name="Customers" type="Node2D" parent="CafeGrid" unique_id=1915273153]
 script = ExtResource("5_customers")
-Townsfolk = Array[ExtResource("6_person")]([ExtResource("7_auntie_mei"), ExtResource("8_uncle_lim"), ExtResource("13_siti")])
+Townsfolk = Array[ExtResource("6_person")]([ExtResource("7_alex"), ExtResource("8_megan"), ExtResource("13_hei_tong")])
 Traveller = ExtResource("14_traveller")
+DirtyDish = ExtResource("44_dirty")
+
+[node name="CashRegister" type="Node2D" parent="CafeGrid" node_paths=PackedStringArray("Customers")]
+script = ExtResource("42_register")
+Customers = NodePath("../Customers")
+
+[node name="DishRack" type="Node2D" parent="CafeGrid"]
+script = ExtResource("45_rack")
+Cell = Vector2i(3, 3)
+CleanDish = ExtResource("46_clean")
+
+[node name="Counters" type="Node2D" parent="CafeGrid"]
+script = ExtResource("43_counters")
 
 [node name="Owner" type="Node2D" parent="CafeGrid" unique_id=373135307]
 script = ExtResource("2_owner")
@@ -79,8 +148,23 @@ Clock = NodePath("../../DayClock")
 
 [node name="Queue" type="VBoxContainer" parent="HUD" node_paths=PackedStringArray("Customers")]
 offset_left = 16.0
-offset_top = 170.0
+offset_top = 196.0
 script = ExtResource("20_queue_display")
+Customers = NodePath("../../CafeGrid/Customers")
+
+[node name="Rating" type="Control" parent="HUD"]
+offset_left = 16.0
+offset_top = 250.0
+offset_right = 189.0
+offset_bottom = 278.0
+script = ExtResource("40_rating")
+
+[node name="Stock" type="VBoxContainer" parent="HUD" node_paths=PackedStringArray("Clock", "Market", "Customers")]
+offset_left = 16.0
+offset_top = 290.0
+script = ExtResource("39_stock")
+Clock = NodePath("../../DayClock")
+Market = NodePath("../Market")
 Customers = NodePath("../../CafeGrid/Customers")
 
 [node name="Objective" type="CenterContainer" parent="HUD"]
@@ -115,7 +199,7 @@ Customers = NodePath("../../CafeGrid/Customers")
 Prep = NodePath("../PrepScreen")
 End = NodePath("../EndCard")
 
-[node name="PrepScreen" type="CenterContainer" parent="HUD" node_paths=PackedStringArray("Clock")]
+[node name="PrepScreen" type="CenterContainer" parent="HUD" node_paths=PackedStringArray("Clock", "Market")]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -123,6 +207,7 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("25_prep")
 Clock = NodePath("../../DayClock")
+Market = NodePath("../Market")
 
 [node name="EndCard" type="CenterContainer" parent="HUD"]
 anchors_preset = 15
@@ -131,3 +216,11 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("26_end")
+
+[node name="Market" type="CenterContainer" parent="HUD"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("38_market")

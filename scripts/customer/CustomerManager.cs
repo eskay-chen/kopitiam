@@ -5,12 +5,18 @@ using Godot;
 namespace Kopitiam;
 
 /// <summary>
-/// Sends customers in through the door in waves, keeps the queue in front of the counter in order,
-/// and hands out seats. Most customers are one-off travellers made from the Traveller template;
+/// Sends customers in through the door in waves, keeps the queue in front of the cash register in order,
+/// and hands out seats. A seat someone ate at keeps a dirty dish on it (drawn here) until the owner
+/// faces it with empty hands to clear it; dirty seats can't be sat at and stay dirty overnight.
+/// Facing a seat with someone waiting at it serves them. Regulars only come on their VisitDays. Most customers are one-off travellers made from the Traveller template;
 /// some are named townsfolk. Customers are added as children, so this node should sit
 /// at the grid's origin (a direct child of CafeGrid with no offset).
 /// DayClock opens and closes the doors; nobody new arrives while they are closed.
-/// Orders come from today's menu (GameState.TodayMenu); tuning numbers come from BalanceData.
+/// Orders come from today's menu (GameState.TodayMenu), but only dishes there are still ingredients for
+/// (see Kitchen); if nothing on the menu can be made, the customer leaves at the door ("Sold out!").
+/// How many come depends on the rating when the doors open (GameState.ArrivalsPerHour): a 0-star
+/// grand opening brings a trickle of single visitors, a well-rated café a steady stream of groups.
+/// Tuning numbers come from BalanceData.
 /// </summary>
 [GlobalClass]
 public partial class CustomerManager : Node2D
@@ -24,6 +30,9 @@ public partial class CustomerManager : Node2D
 
 	/// <summary>Template for one-off travellers. Each traveller gets a copy with slightly varied patience.</summary>
 	[Export] public TownspersonData Traveller { get; set; }
+
+	/// <summary>What clearing a seat puts in the owner's hands.</summary>
+	[Export] public ItemData DirtyDish { get; set; }
 
 	private static BalanceData Balance => GameState.Instance?.Balance ?? _defaultBalance;
 	private static readonly BalanceData _defaultBalance = new();
@@ -50,11 +59,13 @@ public partial class CustomerManager : Node2D
 	private readonly List<Customer> _queue = new();
 	private readonly List<Vector2I> _queueCells = new();
 	private readonly Dictionary<Vector2I, Customer> _takenSeats = new();
+	private readonly HashSet<Vector2I> _dirtySeats = new();
 	private float _waveTimer;
 	private float _arrivalTimer;
 	private int _pendingArrivals;
-	private int _day = 1;
+	private float _dayRating;
 	private float _turnAwayFlash;
+	private string _turnAwayText = "Full!";
 	private Font _font;
 
 	public override void _Ready()
@@ -63,6 +74,8 @@ public partial class CustomerManager : Node2D
 		_font = GD.Load<Font>("res://assets/fonts/Fredoka-VariableFont_wdth,wght.ttf");
 		BuildQueueCells();
 		GameState.Instance?.SetTownsfolk(Townsfolk);
+		foreach (var seat in Grid.SeatCells)
+			Grid.SetInteractable(seat, new SeatSpot(this, seat));
 	}
 
 	/// <summary>
@@ -86,9 +99,9 @@ public partial class CustomerManager : Node2D
 	/// <summary>Starts sending customers for the given day.</summary>
 	public void OpenDoors(int day)
 	{
-		_day = day;
 		DoorsOpen = true;
 		_waveTimer = Balance.FirstWaveDelay;
+		_dayRating = GameState.Instance?.Rating ?? 0f;
 		_pendingArrivals = 0;
 	}
 
@@ -97,6 +110,17 @@ public partial class CustomerManager : Node2D
 	{
 		DoorsOpen = false;
 		_pendingArrivals = 0;
+	}
+
+	/// <summary>Removes everyone at once, without counting them as served or lost. Used to end a day early.</summary>
+	public void SendEveryoneHome()
+	{
+		_pendingArrivals = 0;
+		_queue.Clear();
+		_takenSeats.Clear();
+		foreach (var customer in GetChildren().OfType<Customer>())
+			customer.QueueFree();
+		EmitSignal(SignalName.QueueChanged, 0, _queueCells.Count);
 	}
 
 	public override void _Process(double delta)
@@ -116,9 +140,11 @@ public partial class CustomerManager : Node2D
 		if (_waveTimer <= 0f)
 		{
 			var b = Balance;
-			_waveTimer = (float)GD.RandRange(b.MinWaveGap, b.MaxWaveGap);
-			float growth = b.WaveGrowthPerDay * (_day - 1);
-			int size = GD.RandRange(Mathf.RoundToInt(b.MinWaveSize + growth), Mathf.RoundToInt(b.MaxWaveSize + growth));
+			var state = GameState.Instance;
+			int size = GD.RandRange(1, state?.MaxGroupSize(_dayRating) ?? 1);
+			float perHour = state?.ArrivalsPerHour(_dayRating) ?? 1f;
+			// Time until the next group, so that on average perHour people arrive each in-game hour.
+			_waveTimer = size / perHour * b.RealSecondsPerHour * (float)GD.RandRange(0.5, 1.5);
 			_pendingArrivals += size;
 		}
 
@@ -140,29 +166,52 @@ public partial class CustomerManager : Node2D
 		if (_queue.Count >= _queueCells.Count)
 		{
 			GameState.Instance?.RecordTurnedAway();
-			_turnAwayFlash = TurnAwayFlashTime;
+			FlashAtDoor("Full!");
 			EmitSignal(SignalName.QueueChanged, _queue.Count, _queueCells.Count);
 			return;
 		}
 
 		var (person, order) = PickVisitor();
-		if (person == null || order == null)
+		if (person == null)
 			return;
+		if (order == null)
+		{
+			// Nothing on the menu is left in stock.
+			GameState.Instance?.RecordSoldOut();
+			FlashAtDoor("Sold out!");
+			return;
+		}
 		Spawn(person, order);
 	}
 
+	private void FlashAtDoor(string text)
+	{
+		_turnAwayText = text;
+		_turnAwayFlash = TurnAwayFlashTime;
+	}
+
+	/// <summary>Today's menu dishes that still have enough ingredients for one more order.</summary>
+	public List<ItemData> AvailableDishes()
+	{
+		var free = Kitchen.FreeStock(GetTree());
+		return Menu.Where(d => Kitchen.PortionsLeft(free, d) > 0).ToList();
+	}
+
+	/// <summary>Who arrives and what they order. The order is null if nothing on the menu can be made.</summary>
 	private (TownspersonData, ItemData) PickVisitor()
 	{
+		var available = AvailableDishes();
 		var present = GetChildren().OfType<Customer>().Select(c => c.Person.Id).ToHashSet();
-		var free = Townsfolk.Where(t => t != null && !present.Contains(t.Id)).ToList();
+		int weekday = GameState.Instance?.Weekday ?? 0;
+		var free = Townsfolk.Where(t => t != null && !present.Contains(t.Id) && t.VisitsOn(weekday)).ToList();
 
 		if (free.Count > 0 && (Traveller == null || GD.Randf() < Balance.TownsfolkChance))
 		{
 			var regular = free[GD.RandRange(0, free.Count - 1)];
-			// A regular only asks for their favourite if it is on today's menu.
-			bool onMenu = regular.FavouriteItem != null && Menu.Exists(i => i.Id == regular.FavouriteItem.Id);
+			// A regular only asks for their favourite if it is on today's menu and in stock.
+			bool onMenu = regular.FavouriteItem != null && available.Exists(i => i.Id == regular.FavouriteItem.Id);
 			bool favourite = onMenu && GD.Randf() < Balance.FavouriteChance;
-			return (regular, favourite ? regular.FavouriteItem : RandomMenuItem());
+			return (regular, favourite ? regular.FavouriteItem : RandomItem(available));
 		}
 
 		if (Traveller == null)
@@ -170,10 +219,10 @@ public partial class CustomerManager : Node2D
 
 		var traveller = (TownspersonData)Traveller.Duplicate();
 		traveller.Patience *= (float)GD.RandRange(0.8, 1.2);
-		return (traveller, RandomMenuItem());
+		return (traveller, RandomItem(available));
 	}
 
-	private ItemData RandomMenuItem() => Menu.Count == 0 ? null : Menu[GD.RandRange(0, Menu.Count - 1)];
+	private static ItemData RandomItem(List<ItemData> items) => items.Count == 0 ? null : items[GD.RandRange(0, items.Count - 1)];
 
 	public Customer Spawn(TownspersonData person, ItemData order)
 	{
@@ -187,6 +236,15 @@ public partial class CustomerManager : Node2D
 	}
 
 	public bool IsFrontOfQueue(Customer customer) => _queue.Count > 0 && _queue[0] == customer;
+
+	/// <summary>The customer standing at the register, if any: ordering, or waiting there with no seat.</summary>
+	public Customer CustomerAtRegister =>
+		_queue.Count > 0 && _queue[0].IsAtRegister ? _queue[0] : null;
+
+	/// <summary>Seats with a dirty dish left on them.</summary>
+	public int DirtySeatCount => _dirtySeats.Count;
+
+	public bool IsSeatDirty(Vector2I seat) => _dirtySeats.Contains(seat);
 
 	/// <summary>Removes a customer from the queue and moves everyone behind them up.</summary>
 	public void LeaveQueue(Customer customer)
@@ -203,7 +261,7 @@ public partial class CustomerManager : Node2D
 	{
 		foreach (var seat in Grid.SeatCells)
 		{
-			if (_takenSeats.ContainsKey(seat))
+			if (_takenSeats.ContainsKey(seat) || _dirtySeats.Contains(seat))
 				continue;
 			_takenSeats[seat] = customer;
 			return seat;
@@ -211,16 +269,59 @@ public partial class CustomerManager : Node2D
 		return null;
 	}
 
-	public void ReleaseSeat(Vector2I seat) => _takenSeats.Remove(seat);
+	/// <summary>Frees a seat. If someone ate there it keeps a dirty dish until cleared.</summary>
+	public void ReleaseSeat(Vector2I seat, bool dirty)
+	{
+		_takenSeats.Remove(seat);
+		if (dirty)
+			_dirtySeats.Add(seat);
+		QueueRedraw();
+	}
 
-	/// <summary>Flashes "Full!" at the door when someone is turned away.</summary>
+	/// <summary>The owner faces a seat: serve whoever is waiting there, or clear its dirty dish.</summary>
+	private void UseSeat(Vector2I seat, CafeOwner owner)
+	{
+		if (_takenSeats.TryGetValue(seat, out var customer) && IsInstanceValid(customer))
+		{
+			customer.Interact(owner);
+			return;
+		}
+		if (_dirtySeats.Contains(seat) && owner.HeldItem == null && DirtyDish != null)
+		{
+			_dirtySeats.Remove(seat);
+			owner.HeldItem = DirtyDish;
+			QueueRedraw();
+		}
+	}
+
+	/// <summary>What the owner uses when facing a seat. Seats are tiles, not nodes, so this stands in for them.</summary>
+	private sealed class SeatSpot : IInteractable
+	{
+		private readonly CustomerManager _manager;
+		private readonly Vector2I _seat;
+		public SeatSpot(CustomerManager manager, Vector2I seat) { _manager = manager; _seat = seat; }
+		public void Interact(CafeOwner owner) => _manager.UseSeat(_seat, owner);
+	}
+
+	/// <summary>Flashes "Full!" or "Sold out!" at the door when someone is turned away.</summary>
 	public override void _Draw()
 	{
+		if (DirtyDish?.Icon != null)
+		{
+			foreach (var seat in _dirtySeats)
+			{
+				var centre = Grid.CellToLocal(seat);
+				DrawCircle(centre + new Vector2(0, -2), 17, Palette.Wall with { A = 0.7f });
+				DrawTextureRect(DirtyDish.Icon, new Rect2(centre - new Vector2(14, 16), new Vector2(28, 28)), false, Palette.Item);
+			}
+		}
+
 		if (_turnAwayFlash <= 0f)
 			return;
 
-		var at = Grid.CellToLocal(Grid.DoorCell) + new Vector2(-24, 10 - (1f - _turnAwayFlash / TurnAwayFlashTime) * 16f);
-		DrawStringOutline(_font, at, "Full!", HorizontalAlignment.Left, -1, 22, 6, Palette.Wall);
-		DrawString(_font, at, "Full!", HorizontalAlignment.Left, -1, 22, Palette.PatienceBad);
+		var size = _font.GetStringSize(_turnAwayText, HorizontalAlignment.Left, -1, 22);
+		var at = Grid.CellToLocal(Grid.DoorCell) + new Vector2(-size.X / 2f, 10 - (1f - _turnAwayFlash / TurnAwayFlashTime) * 16f);
+		DrawStringOutline(_font, at, _turnAwayText, HorizontalAlignment.Left, -1, 22, 6, Palette.Wall);
+		DrawString(_font, at, _turnAwayText, HorizontalAlignment.Left, -1, 22, Palette.PatienceBad);
 	}
 }

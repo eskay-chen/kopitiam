@@ -2,15 +2,15 @@
 
 [ext_resource type="Script" path="res://scripts/data/TownspersonData.cs" id="1_person"]
 [ext_resource type="Texture2D" uid="uid://b60lf13de5d62" path="res://assets/icons/customer.svg" id="2_icon"]
-[ext_resource type="Resource" path="res://data/items/coffee.tres" id="3_item"]
+[ext_resource type="Resource" path="res://data/items/sandwich.tres" id="3_item"]
 
 [resource]
 script = ExtResource("1_person")
-Id = "auntie_mei"
-DisplayName = "Auntie Mei"
+Id = "hei_tong"
+DisplayName = "Hei Tong"
 Icon = ExtResource("2_icon")
-Colour = Color(0.7804, 0.5725, 0.9176, 1)
-Patience = 45.0
+Colour = Color(0.5608, 0.8196, 0.4157, 1)
+Patience = 30.0
 FavouriteItem = ExtResource("3_item")
-FlavourLine = "Kopi, same as always ah!"
 IsRegular = true
+VisitDays = 31

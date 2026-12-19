@@ -8,4 +8,4 @@ script = ExtResource("1_item")
 Id = "sandwich"
 DisplayName = "Sandwich"
 Icon = ExtResource("2_icon")
-Price = 5
+Price = 9

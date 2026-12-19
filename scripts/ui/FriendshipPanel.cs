@@ -6,6 +6,7 @@ namespace Kopitiam;
 /// <summary>
 /// Side panel listing each townsperson with their friendship meter and favourite item.
 /// A townsperson with a reward recipe shows it blurred beside their meter until it unlocks.
+/// Under each name: the days they visit, highlighted when today is one of them.
 /// Reads the townsfolk from the CustomerManager and updates when GameState reports a change.
 /// </summary>
 [GlobalClass]
@@ -15,6 +16,7 @@ public partial class FriendshipPanel : PanelContainer
 
 	private readonly Dictionary<string, ProgressBar> _bars = new();
 	private readonly Dictionary<string, TextureRect> _rewards = new();
+	private readonly Dictionary<string, Label> _days = new();
 	private Shader _blur;
 
 	public override void _Ready()
@@ -40,6 +42,23 @@ public partial class FriendshipPanel : PanelContainer
 		{
 			GameState.Instance.FriendshipChanged += OnFriendshipChanged;
 			GameState.Instance.RecipeUnlocked += OnRecipeUnlocked;
+			GameState.Instance.DayChanged += OnDayChanged;
+		}
+		OnDayChanged(GameState.Instance?.Day ?? 1);
+	}
+
+	/// <summary>Marks who comes in today.</summary>
+	private void OnDayChanged(int day)
+	{
+		int weekday = GameState.Instance?.Weekday ?? 0;
+		foreach (var person in Customers?.Townsfolk ?? new())
+		{
+			if (person == null || !_days.TryGetValue(person.Id, out var label))
+				continue;
+			bool today = person.VisitsOn(weekday);
+			label.Text = today ? $"Here today  ({person.VisitDaysText})" : $"Visits {person.VisitDaysText}";
+			label.AddThemeColorOverride("font_color", today ? Palette.PatienceGood : Palette.Text);
+			label.Modulate = new Color(1, 1, 1, today ? 1f : 0.6f);
 		}
 	}
 
@@ -49,6 +68,7 @@ public partial class FriendshipPanel : PanelContainer
 		{
 			GameState.Instance.FriendshipChanged -= OnFriendshipChanged;
 			GameState.Instance.RecipeUnlocked -= OnRecipeUnlocked;
+			GameState.Instance.DayChanged -= OnDayChanged;
 		}
 	}
 
@@ -73,6 +93,10 @@ public partial class FriendshipPanel : PanelContainer
 			});
 		}
 		row.AddChild(top);
+
+		var days = Ui.MakeLabel(size: 13);
+		row.AddChild(days);
+		_days[person.Id] = days;
 
 		var bar = new ProgressBar
 		{

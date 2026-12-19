@@ -1,13 +1,16 @@
-[gd_resource type="Resource" script_class="RecipeData" load_steps=4 format=3]
+[gd_resource type="Resource" script_class="RecipeData" format=3]
 
 [ext_resource type="Script" path="res://scripts/data/RecipeData.cs" id="1_recipe"]
 [ext_resource type="Script" path="res://scripts/data/ItemData.cs" id="2_item"]
-[ext_resource type="Resource" path="res://data/items/sandwich.tres" id="3_sandwich"]
+[ext_resource type="Resource" path="res://data/items/sandwich.tres" id="3_out"]
+[ext_resource type="Resource" path="res://data/items/bread.tres" id="4_bread"]
+[ext_resource type="Resource" path="res://data/items/ham_slices.tres" id="5_ham_slices"]
+[ext_resource type="Resource" path="res://data/items/cheese_slices.tres" id="6_cheese_slices"]
 
 [resource]
 script = ExtResource("1_recipe")
 Id = "sandwich"
-Output = ExtResource("3_sandwich")
-Inputs = Array[ExtResource("2_item")]([])
-BrewTime = 6.0
-Station = "sandwich_board"
+Output = ExtResource("3_out")
+Inputs = Array[ExtResource("2_item")]([ExtResource("4_bread"), ExtResource("5_ham_slices"), ExtResource("6_cheese_slices")])
+BrewTime = 0.0
+Station = "assembly_board"

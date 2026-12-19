@@ -1,11 +1,12 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace Kopitiam;
 
 /// <summary>
-/// The end-of-day card: earnings, customers served and lost, recipes unlocked,
-/// and how each friendship changed. Appears when the DayClock finishes a day.
+/// The end-of-day card: earnings and market spending, customers served and lost, the rating change,
+/// ingredients that ran out and when, recipes unlocked, and how each friendship changed. Appears when the DayClock finishes a day.
 /// "Next day" (or Enter) opens the PrepScreen; once the chapter is complete it opens the EndCard instead.
 /// </summary>
 [GlobalClass]
@@ -70,10 +71,33 @@ public partial class DaySummary : CenterContainer
 			child.QueueFree();
 
 		AddLine($"Earnings: +{today.Earnings}   (total {state.Money})", Palette.Money);
-		AddLine($"Customers served: {today.Served}");
+		if (today.Spent > 0)
+			AddLine($"    Spent {today.Spent} at the market", Palette.Text, 15);
+		AddLine($"Customers served: {today.Served}   ({today.FastServed} fast)");
 		AddLine($"Customers lost: {today.Lost}", today.Lost > 0 ? Palette.PatienceBad : Palette.Text);
 		if (today.Lost > 0)
-			AddLine($"    {today.GaveUp} gave up waiting, {today.TurnedAway} found the queue full", Palette.Text, 15);
+			AddLine($"    {today.GaveUp} gave up waiting, {today.TurnedAway} found the queue full, {today.SoldOut} found us sold out",
+				Palette.Text, 15);
+
+		float change = today.RatingChange;
+		string ratingDelta = Mathf.Abs(change) < 0.05f ? "no change" : change > 0 ? $"+{change:0.0}" : $"{change:0.0}";
+		AddLine($"Rating: {state.Rating:0.0} stars  ({ratingDelta})",
+			change >= 0.05f ? Palette.Money : change <= -0.05f ? Palette.PatienceBad : Palette.Text);
+
+		// Word of mouth: how busy tomorrow will be compared with today.
+		int before = state.ExpectedCustomers(today.StartRating);
+		int after = state.ExpectedCustomers(state.Rating);
+		if (after > before)
+			AddLine($"Word is spreading: about {after} customers tomorrow (about {before} today)", Palette.Customer, 17);
+		else if (after < before)
+			AddLine($"Fewer people will come: about {after} tomorrow (about {before} today)", Palette.PatienceBad, 17);
+
+		if (today.RanOut.Count > 0)
+		{
+			var names = today.RanOut.Select(r =>
+				$"{state.Ingredients.FirstOrDefault(i => i.Id == r.Key)?.DisplayName ?? r.Key} at {r.Value}");
+			AddLine($"Ran out of: {string.Join(", ", names)}", Palette.PatienceLow, 17);
+		}
 
 		var popUps = new List<Control>();
 		foreach (var (recipe, from) in today.Unlocks)
@@ -86,10 +110,10 @@ public partial class DaySummary : CenterContainer
 			{
 				if (person == null || !person.IsRegular)
 					continue;
-				int change = today.FriendshipChange.GetValueOrDefault(person.Id);
-				string delta = change > 0 ? $"+{change}" : change < 0 ? change.ToString() : "no change";
+				int friendship = today.FriendshipChange.GetValueOrDefault(person.Id);
+				string delta = friendship > 0 ? $"+{friendship}" : friendship < 0 ? friendship.ToString() : "no change";
 				AddLine($"    {person.DisplayName}: {delta}  ({state.GetFriendship(person.Id)}/{GameState.MaxFriendship})",
-					change > 0 ? person.Colour : change < 0 ? Palette.PatienceBad : Palette.Text, 17);
+					friendship > 0 ? person.Colour : friendship < 0 ? Palette.PatienceBad : Palette.Text, 17);
 			}
 		}
 

@@ -1,13 +1,14 @@
-[gd_resource type="Resource" script_class="RecipeData" load_steps=4 format=3]
+[gd_resource type="Resource" script_class="RecipeData" format=3]
 
 [ext_resource type="Script" path="res://scripts/data/RecipeData.cs" id="1_recipe"]
 [ext_resource type="Script" path="res://scripts/data/ItemData.cs" id="2_item"]
-[ext_resource type="Resource" path="res://data/items/coffee.tres" id="3_coffee"]
+[ext_resource type="Resource" path="res://data/items/coffee.tres" id="3_out"]
+[ext_resource type="Resource" path="res://data/items/beans.tres" id="4_beans"]
 
 [resource]
 script = ExtResource("1_recipe")
 Id = "coffee"
-Output = ExtResource("3_coffee")
-Inputs = Array[ExtResource("2_item")]([])
+Output = ExtResource("3_out")
+Inputs = Array[ExtResource("2_item")]([ExtResource("4_beans")])
 BrewTime = 4.0
-Station = "coffee_station"
+Station = "coffee_machine"

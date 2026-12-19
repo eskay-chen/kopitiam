@@ -16,16 +16,16 @@ public partial class CafeGrid : Node2D
 
 	// # wall   . floor   K counter
 	// h seat   D door    o where customers stand to order (floor)
-	// Stations are not in the map: each BrewStation node claims its own cell with AddStation.
+	// Stations are not in the map: each KitchenStation, IngredientShelf or Bin node claims its own cell with AddStation.
 	private static readonly string[] Layout =
 	{
 		"############",
 		"#..........#",
 		"#..........#",
-		"#KKKK......#",
+		"#KKKK.KK...#",
 		"#.o........#",
 		"#.....h.h.h#",
-		"#..........#",
+		"#......h.h.#",
 		"#####D######",
 	};
 

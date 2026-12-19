@@ -4,7 +4,7 @@ namespace Kopitiam;
 
 /// <summary>
 /// One line at the top of the screen with the current goal (GameState.ObjectiveText),
-/// such as "Win over Uncle Lim" then "Save for a hire".
+/// such as "Win over Megan" then "Save for a hire".
 /// Pulses when the goal changes, and briefly announces a newly unlocked recipe.
 /// </summary>
 [GlobalClass]
