@@ -27,4 +27,8 @@ public partial class TownspersonData : Resource
 	[Export(PropertyHint.MultilineText)] public string FlavourLine { get; set; } = "";
 
 	[Export] public bool IsRegular { get; set; }
+
+	/// <summary>A recipe this regular shares once they are friends enough and your cooking is good enough
+	/// (thresholds in BalanceData). Shown blurred next to their meter until then.</summary>
+	[Export] public RecipeData RewardRecipe { get; set; }
 }

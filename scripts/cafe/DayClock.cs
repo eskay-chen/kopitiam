@@ -17,14 +17,14 @@ public partial class DayClock : Node
 
 	[Export] public CustomerManager Customers { get; set; }
 
-	/// <summary>Real seconds the doors stay open each day.</summary>
-	[Export] public float ServiceSeconds { get; set; } = 180f;
+	/// <summary>Real seconds the doors stay open each day (BalanceData.ServiceSeconds).</summary>
+	public float ServiceSeconds => GameState.Instance?.Balance.ServiceSeconds ?? 180f;
 
 	[Export(PropertyHint.Range, "0,24")] public int OpenHour { get; set; } = 7;
 	[Export(PropertyHint.Range, "0,24")] public int CloseHour { get; set; } = 14;
 
-	/// <summary>Open the first day as soon as the scene starts.</summary>
-	[Export] public bool AutoStart { get; set; } = true;
+	/// <summary>Open the first day as soon as the scene starts. Off when a preparation screen starts each day.</summary>
+	[Export] public bool AutoStart { get; set; }
 
 	public Phase Current { get; private set; } = Phase.Closed;
 	public float Elapsed { get; private set; }

@@ -5,6 +5,7 @@ namespace Kopitiam;
 
 /// <summary>
 /// Side panel listing each townsperson with their friendship meter and favourite item.
+/// A townsperson with a reward recipe shows it blurred beside their meter until it unlocks.
 /// Reads the townsfolk from the CustomerManager and updates when GameState reports a change.
 /// </summary>
 [GlobalClass]
@@ -13,10 +14,13 @@ public partial class FriendshipPanel : PanelContainer
 	[Export] public CustomerManager Customers { get; set; }
 
 	private readonly Dictionary<string, ProgressBar> _bars = new();
+	private readonly Dictionary<string, TextureRect> _rewards = new();
+	private Shader _blur;
 
 	public override void _Ready()
 	{
 		AddThemeStyleboxOverride("panel", Ui.PanelStyle(10));
+		_blur = GD.Load<Shader>("res://assets/shaders/blur.gdshader");
 
 		var list = new VBoxContainer();
 		list.AddThemeConstantOverride("separation", 6);
@@ -33,13 +37,19 @@ public partial class FriendshipPanel : PanelContainer
 		}
 
 		if (GameState.Instance != null)
+		{
 			GameState.Instance.FriendshipChanged += OnFriendshipChanged;
+			GameState.Instance.RecipeUnlocked += OnRecipeUnlocked;
+		}
 	}
 
 	public override void _ExitTree()
 	{
 		if (GameState.Instance != null)
+		{
 			GameState.Instance.FriendshipChanged -= OnFriendshipChanged;
+			GameState.Instance.RecipeUnlocked -= OnRecipeUnlocked;
+		}
 	}
 
 	private Control MakeRow(TownspersonData person)
@@ -73,10 +83,73 @@ public partial class FriendshipPanel : PanelContainer
 		};
 		bar.AddThemeStyleboxOverride("background", new StyleBoxFlat { BgColor = Palette.Floor });
 		bar.AddThemeStyleboxOverride("fill", new StyleBoxFlat { BgColor = Palette.Friendship });
-		row.AddChild(bar);
+		bar.SizeFlagsVertical = SizeFlags.ShrinkCenter;
 		_bars[person.Id] = bar;
 
+		if (person.RewardRecipe?.Output?.Icon != null)
+		{
+			var meter = new HBoxContainer();
+			meter.AddThemeConstantOverride("separation", 6);
+			bar.CustomMinimumSize = new Vector2(112, 10);
+			meter.AddChild(bar);
+			var reward = new TextureRect
+			{
+				Texture = person.RewardRecipe.Output.Icon,
+				ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+				StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+				CustomMinimumSize = new Vector2(22, 22),
+				MouseFilter = MouseFilterEnum.Pass,
+			};
+			meter.AddChild(reward);
+			row.AddChild(meter);
+			_rewards[person.Id] = reward;
+			ShowReward(person);
+		}
+		else
+		{
+			row.AddChild(bar);
+		}
+
 		return row;
+	}
+
+	/// <summary>Blurred mystery while locked, a clear gold icon once shared.</summary>
+	private void ShowReward(TownspersonData person)
+	{
+		if (!_rewards.TryGetValue(person.Id, out var icon))
+			return;
+		var state = GameState.Instance;
+		bool unlocked = state != null && state.IsUnlocked(person.RewardRecipe);
+		if (unlocked)
+		{
+			icon.Material = null;
+			icon.Modulate = Palette.Money;
+			icon.TooltipText = $"{person.DisplayName} taught you {person.RewardRecipe.Output.DisplayName}";
+		}
+		else
+		{
+			var material = new ShaderMaterial { Shader = _blur };
+			material.SetShaderParameter("tint", Palette.Money);
+			icon.Material = material;
+			icon.Modulate = Colors.White;
+			var b = state?.Balance;
+			icon.TooltipText = b == null ? "A secret recipe"
+				: $"A secret recipe. {person.DisplayName} shares it at {b.RewardFriendship} friendship";
+		}
+	}
+
+	private void OnRecipeUnlocked(string recipeId, string personId)
+	{
+		foreach (var person in Customers?.Townsfolk ?? new())
+		{
+			if (person?.Id != personId || !_rewards.TryGetValue(personId, out var icon))
+				continue;
+			ShowReward(person);
+			icon.PivotOffset = icon.Size / 2f;
+			icon.Scale = new Vector2(1.8f, 1.8f);
+			icon.CreateTween().TweenProperty(icon, "scale", Vector2.One, 0.6)
+				.SetTrans(Tween.TransitionType.Elastic).SetEase(Tween.EaseType.Out);
+		}
 	}
 
 	private void OnFriendshipChanged(string personId, int value)

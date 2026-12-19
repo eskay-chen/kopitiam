@@ -19,8 +19,8 @@ public partial class Customer : Node2D, IInteractable, IDebugInfo
 	/// <summary>Walking speed in tiles per second.</summary>
 	[Export] public float Speed { get; set; } = 3f;
 
-	/// <summary>Seconds spent eating or drinking at a seat.</summary>
-	[Export] public float DrinkTime { get; set; } = 5f;
+	/// <summary>Seconds spent eating or drinking at a seat (BalanceData.EatTime).</summary>
+	public float DrinkTime => GameState.Instance?.Balance.EatTime ?? 5f;
 
 	public TownspersonData Person { get; private set; }
 

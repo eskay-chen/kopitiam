@@ -10,6 +10,7 @@ namespace Kopitiam;
 /// some are named townsfolk. Customers are added as children, so this node should sit
 /// at the grid's origin (a direct child of CafeGrid with no offset).
 /// DayClock opens and closes the doors; nobody new arrives while they are closed.
+/// Orders come from today's menu (GameState.TodayMenu); tuning numbers come from BalanceData.
 /// </summary>
 [GlobalClass]
 public partial class CustomerManager : Node2D
@@ -24,34 +25,14 @@ public partial class CustomerManager : Node2D
 	/// <summary>Template for one-off travellers. Each traveller gets a copy with slightly varied patience.</summary>
 	[Export] public TownspersonData Traveller { get; set; }
 
-	/// <summary>Chance that a new arrival is a townsperson (if one is free) rather than a traveller.</summary>
-	[Export(PropertyHint.Range, "0,1,0.05")] public float TownsfolkChance { get; set; } = 0.3f;
+	private static BalanceData Balance => GameState.Instance?.Balance ?? _defaultBalance;
+	private static readonly BalanceData _defaultBalance = new();
 
-	/// <summary>Chance that a townsperson orders their favourite instead of something random.</summary>
-	[Export(PropertyHint.Range, "0,1,0.05")] public float FavouriteChance { get; set; } = 0.75f;
+	/// <summary>Dishes customers can order today.</summary>
+	private List<ItemData> Menu => GameState.Instance?.TodayMenu ?? new List<ItemData>();
 
-	/// <summary>Everything that can be ordered. Travellers pick from this at random.</summary>
-	[Export] public Godot.Collections.Array<ItemData> Menu { get; set; } = new();
-
-	[ExportGroup("Waves")]
-	[Export] public float FirstWaveDelay { get; set; } = 2f;
-
-	/// <summary>Seconds from the start of one wave to the start of the next.</summary>
-	[Export] public float MinWaveGap { get; set; } = 20f;
-	[Export] public float MaxWaveGap { get; set; } = 30f;
-
-	[Export] public int MinWaveSize { get; set; } = 2;
-	[Export] public int MaxWaveSize { get; set; } = 4;
-
-	/// <summary>Added to both wave sizes for each day after the first, so days get busier.</summary>
-	[Export] public float WaveGrowthPerDay { get; set; } = 0.5f;
-
-	/// <summary>Seconds between customers within one wave.</summary>
-	[Export] public float ArrivalGap { get; set; } = 1.2f;
-
-	[ExportGroup("Friendship")]
-	[Export] public int FriendshipPerFavourite { get; set; } = 10;
-	[Export] public int FriendshipLostOnGiveUp { get; set; } = 5;
+	public int FriendshipPerFavourite => Balance.FriendshipPerFavourite;
+	public int FriendshipLostOnGiveUp => Balance.FriendshipLostOnGiveUp;
 
 	public CafeGrid Grid { get; private set; }
 	public bool DoorsOpen { get; private set; }
@@ -81,6 +62,7 @@ public partial class CustomerManager : Node2D
 		Grid = GetParent<CafeGrid>();
 		_font = GD.Load<Font>("res://assets/fonts/Fredoka-VariableFont_wdth,wght.ttf");
 		BuildQueueCells();
+		GameState.Instance?.SetTownsfolk(Townsfolk);
 	}
 
 	/// <summary>
@@ -106,7 +88,7 @@ public partial class CustomerManager : Node2D
 	{
 		_day = day;
 		DoorsOpen = true;
-		_waveTimer = FirstWaveDelay;
+		_waveTimer = Balance.FirstWaveDelay;
 		_pendingArrivals = 0;
 	}
 
@@ -133,9 +115,10 @@ public partial class CustomerManager : Node2D
 		_waveTimer -= dt;
 		if (_waveTimer <= 0f)
 		{
-			_waveTimer = (float)GD.RandRange(MinWaveGap, MaxWaveGap);
-			float growth = WaveGrowthPerDay * (_day - 1);
-			int size = GD.RandRange(Mathf.RoundToInt(MinWaveSize + growth), Mathf.RoundToInt(MaxWaveSize + growth));
+			var b = Balance;
+			_waveTimer = (float)GD.RandRange(b.MinWaveGap, b.MaxWaveGap);
+			float growth = b.WaveGrowthPerDay * (_day - 1);
+			int size = GD.RandRange(Mathf.RoundToInt(b.MinWaveSize + growth), Mathf.RoundToInt(b.MaxWaveSize + growth));
 			_pendingArrivals += size;
 		}
 
@@ -146,7 +129,7 @@ public partial class CustomerManager : Node2D
 		if (_arrivalTimer > 0f)
 			return;
 
-		_arrivalTimer = ArrivalGap;
+		_arrivalTimer = Balance.ArrivalGap;
 		_pendingArrivals--;
 		Arrive();
 	}
@@ -173,10 +156,12 @@ public partial class CustomerManager : Node2D
 		var present = GetChildren().OfType<Customer>().Select(c => c.Person.Id).ToHashSet();
 		var free = Townsfolk.Where(t => t != null && !present.Contains(t.Id)).ToList();
 
-		if (free.Count > 0 && (Traveller == null || GD.Randf() < TownsfolkChance))
+		if (free.Count > 0 && (Traveller == null || GD.Randf() < Balance.TownsfolkChance))
 		{
 			var regular = free[GD.RandRange(0, free.Count - 1)];
-			bool favourite = regular.FavouriteItem != null && (Menu.Count == 0 || GD.Randf() < FavouriteChance);
+			// A regular only asks for their favourite if it is on today's menu.
+			bool onMenu = regular.FavouriteItem != null && Menu.Exists(i => i.Id == regular.FavouriteItem.Id);
+			bool favourite = onMenu && GD.Randf() < Balance.FavouriteChance;
 			return (regular, favourite ? regular.FavouriteItem : RandomMenuItem());
 		}
 
@@ -185,7 +170,7 @@ public partial class CustomerManager : Node2D
 
 		var traveller = (TownspersonData)Traveller.Duplicate();
 		traveller.Patience *= (float)GD.RandRange(0.8, 1.2);
-		return (traveller, Traveller.FavouriteItem ?? RandomMenuItem());
+		return (traveller, RandomMenuItem());
 	}
 
 	private ItemData RandomMenuItem() => Menu.Count == 0 ? null : Menu[GD.RandRange(0, Menu.Count - 1)];

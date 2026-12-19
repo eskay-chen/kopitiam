@@ -4,14 +4,17 @@ using Godot;
 namespace Kopitiam;
 
 /// <summary>
-/// The end-of-day card: earnings, customers served and lost, and how each friendship changed.
-/// Appears when the DayClock finishes a day; "Next day" (or Enter) starts the next one.
+/// The end-of-day card: earnings, customers served and lost, recipes unlocked,
+/// and how each friendship changed. Appears when the DayClock finishes a day.
+/// "Next day" (or Enter) opens the PrepScreen; once the chapter is complete it opens the EndCard instead.
 /// </summary>
 [GlobalClass]
 public partial class DaySummary : CenterContainer
 {
 	[Export] public DayClock Clock { get; set; }
 	[Export] public CustomerManager Customers { get; set; }
+	[Export] public PrepScreen Prep { get; set; }
+	[Export] public EndCard End { get; set; }
 
 	private VBoxContainer _lines;
 	private Label _title;
@@ -21,6 +24,7 @@ public partial class DaySummary : CenterContainer
 	{
 		SetAnchorsPreset(LayoutPreset.FullRect);
 		MouseFilter = MouseFilterEnum.Stop;
+		ProcessMode = ProcessModeEnum.Always;
 		Visible = false;
 
 		var panel = new PanelContainer { CustomMinimumSize = new Vector2(380, 0) };
@@ -71,6 +75,10 @@ public partial class DaySummary : CenterContainer
 		if (today.Lost > 0)
 			AddLine($"    {today.GaveUp} gave up waiting, {today.TurnedAway} found the queue full", Palette.Text, 15);
 
+		var popUps = new List<Control>();
+		foreach (var (recipe, from) in today.Unlocks)
+			popUps.Add(AddLine($"New recipe: {recipe.Output?.DisplayName}!  {from.DisplayName} shared it with you", Palette.Money, 21));
+
 		AddLine("Friendship", Palette.Friendship, 20);
 		if (Customers != null)
 		{
@@ -85,18 +93,68 @@ public partial class DaySummary : CenterContainer
 			}
 		}
 
+		if (state.ChapterComplete)
+		{
+			popUps.Add(AddLine("The queue overflowed and you can afford a helper...", Palette.Money, 19));
+			_next.Text = "Continue";
+		}
+		else
+		{
+			_next.Text = "Next day";
+		}
+
+		GetTree().Paused = true;
 		Visible = true;
 		_next.GrabFocus();
+		PopIn(popUps);
 	}
 
-	private void AddLine(string text, Color? colour = null, int size = 19) => _lines.AddChild(Ui.MakeLabel(text, size, colour));
+	private Label AddLine(string text, Color? colour = null, int size = 19)
+	{
+		var label = Ui.MakeLabel(text, size, colour);
+		_lines.AddChild(label);
+		return label;
+	}
+
+	/// <summary>Big news lines (unlocks, chapter end) pop in one after another once the card is up.</summary>
+	private void PopIn(List<Control> lines)
+	{
+		for (int i = 0; i < lines.Count; i++)
+		{
+			var line = lines[i];
+			line.Modulate = Colors.Transparent;
+			var tween = line.CreateTween().SetPauseMode(Tween.TweenPauseMode.Process);
+			tween.TweenInterval(0.4 + 0.5 * i);
+			tween.TweenCallback(Callable.From(() =>
+			{
+				line.PivotOffset = new Vector2(0, line.Size.Y / 2f);
+				line.Scale = new Vector2(1.4f, 1.4f);
+			}));
+			tween.TweenProperty(line, "modulate", Colors.White, 0.15);
+			tween.Parallel().TweenProperty(line, "scale", Vector2.One, 0.45)
+				.SetTrans(Tween.TransitionType.Elastic).SetEase(Tween.EaseType.Out);
+		}
+	}
 
 	private void OnNextDay()
 	{
 		if (!Visible)
 			return;
 		Visible = false;
-		GameState.Instance?.StartNextDay();
-		Clock?.StartDay();
+		var state = GameState.Instance;
+		if (state != null && state.ChapterComplete && End != null)
+		{
+			End.Open();
+			return;
+		}
+
+		state?.StartNextDay();
+		if (Prep != null)
+			Prep.Open();
+		else
+		{
+			GetTree().Paused = false;
+			Clock?.StartDay();
+		}
 	}
 }

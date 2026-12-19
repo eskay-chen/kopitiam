@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="BalanceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/BalanceData.cs" id="1_balance"]
+
+[resource]
+script = ExtResource("1_balance")
+ServiceSeconds = 120.0
+MenuSlots = 2
+FirstWaveDelay = 2.0
+MinWaveGap = 20.0
+MaxWaveGap = 30.0
+MinWaveSize = 2
+MaxWaveSize = 4
+WaveGrowthPerDay = 0.5
+ArrivalGap = 1.2
+TownsfolkChance = 0.3
+FavouriteChance = 0.75
+EatTime = 5.0
+FriendshipPerFavourite = 10
+FriendshipLostOnGiveUp = 5
+RewardFriendship = 40
+HireCost = 250
+OverflowTurnedAway = 3
